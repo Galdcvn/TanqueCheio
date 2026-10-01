@@ -99,7 +99,7 @@ export function useFuel() {
       // Tambem nao queremos "Uncaught (in promise)" no console: o chamador
       // descarta a promise com `void reload()`.
       setLoading(false);
-      setNotice(`Nao consegui ler os dados: ${describe(err)}`);
+      setNotice(`Não consegui ler os dados: ${describe(err)}`);
       return;
     }
     setLoading(false);
@@ -164,7 +164,7 @@ export function useFuel() {
     const latestFull = refuels.find((r) => r.isFull);
     if (!latestFull) return null;
     if (latestFull.liters > settings.tankCapacityLiters) {
-      return `Voce colocou ${latestFull.liters
+      return `Você colocou ${latestFull.liters
         .toFixed(1)
         .replace('.', ',')} L num "tanque cheio", mas a capacidade configurada e ${settings.tankCapacityLiters
         .toFixed(1)
@@ -256,7 +256,7 @@ export function useFuel() {
             .toFixed(1)
             .replace('.', ',')} L excede a capacidade de ${settings.tankCapacityLiters
             .toFixed(1)
-            .replace('.', ',')} L. Verifique o valor ou ajuste a capacidade em Configuracoes.`
+            .replace('.', ',')} L. Verifique o valor ou ajuste a capacidade em Configurações.`
         );
       } else {
         setNotice(
@@ -327,11 +327,11 @@ export function useFuel() {
   const addAdjustment = useCallback(
     async (litersSet: number) => {
       if (!Number.isFinite(litersSet) || litersSet < 0) {
-        setNotice('Informe um nivel valido.');
+        setNotice('Informe um nível válido.');
         return;
       }
       await TanqueTracking.addAdjustment(litersSet, odometerMeters);
-      setNotice(`Nivel corrigido para ${litersSet.toFixed(1).replace('.', ',')} L.`);
+      setNotice(`Nível corrigido para ${litersSet.toFixed(1).replace('.', ',')} L.`);
       await reload();
     },
     [odometerMeters, reload]
@@ -355,7 +355,7 @@ export function useFuel() {
           return TanqueTracking.setSetting(SETTING_KEYS[key], String(v));
         })
       );
-      setNotice('Configuracoes salvas.');
+      setNotice('Configurações salvas.');
       await reload();
     },
     [reload, settings]

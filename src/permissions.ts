@@ -70,30 +70,30 @@ export async function getPermissionSteps(): Promise<PermissionStep[]> {
     {
       key: 'foreground',
       granted: foreground.granted,
-      label: 'Localizacao (app aberto)',
-      explanation: 'Base para medir a distancia percorrida.',
+      label: 'Localização (app aberto)',
+      explanation: 'Base para medir a distância percorrida.',
     },
     {
       key: 'background',
       granted: backgroundGranted,
-      label: 'Localizacao em segundo plano',
+      label: 'Localização em segundo plano',
       explanation:
         'O Android exige o "Permitir o tempo todo". Sem isso o rastreamento para quando a tela bloqueia.',
       action: 'open-app',
-      actionLabel: 'Abrir permissao',
+      actionLabel: 'Abrir permissão',
     },
     {
       key: 'services',
       granted: services,
       label: 'GPS ligado no sistema',
-      explanation: 'Ative a localizacao nas Configuracoes do aparelho.',
+      explanation: 'Ative a localização nas Configurações do aparelho.',
       action: 'open-services',
       actionLabel: 'Abrir GPS',
     },
     {
       key: 'notifications',
       granted: notifications,
-      label: 'Notificacoes',
+      label: 'Notificações',
       explanation:
         'Mostram o rastreamento em andamento e o alerta de tanque na reserva.',
     },

@@ -47,7 +47,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Permite registrar a distancia da moto mesmo com o app fechado."
+          "locationAlwaysAndWhenInUsePermission": "Permite registrar a distância da moto mesmo com o app fechado."
         }
       ],
       "expo-router"

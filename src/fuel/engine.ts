@@ -262,7 +262,7 @@ export function suggestCapacity(
   const implied = remaining + refuel.liters;
   return {
     suggestedLiters: Math.round(implied * 100) / 100,
-    reason: `O tanque estava em ~${remaining.toFixed(1).replace('.', ',')} L e voce colocou ${refuel.liters
+    reason: `O tanque estava em ~${remaining.toFixed(1).replace('.', ',')} L e você colocou ${refuel.liters
       .toFixed(1)
       .replace('.', ',')} L para encher. Isso sugere ${implied
       .toFixed(1)

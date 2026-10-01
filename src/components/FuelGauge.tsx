@@ -202,7 +202,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
 function stateLabel(tone: Tone): string {
   if (tone === 'bad') return 'Tanque estimado vazio';
   if (tone === 'warn') return 'Na reserva, abasteca';
-  return 'Nivel saudavel';
+  return 'Nível saudável';
 }
 
 const styles = StyleSheet.create({
