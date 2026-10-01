@@ -1,0 +1,83 @@
+package expo.modules.tanquetracking
+
+import java.util.UUID
+
+/**
+ * Estado do rastreamento compartilhado entre o modulo Expo (JS) e o
+ * foreground service.
+ *
+ * Por que um objeto estatico e nao o proprio service? O modulo Expo e
+ * recriado a cada Fast Refresh / reload do bundle e destruido quando o
+ * processo JS morre. O service nao. Se o JS guardasse o estado, ele perderia
+ * tudo assim que a tela recarregasse. Aqui os dois lados leem o mesmo lugar.
+ *
+ * Todos os campos sao @Volatile porque o service escreve numa thread do
+ * LocationManager e o JS le da thread do runtime.
+ */
+object TrackingState {
+  @Volatile var isRunning: Boolean = false
+
+  @Volatile var tripId: String? = null
+
+  @Volatile var startedAt: Long = 0L
+
+  @Volatile var distanceMeters: Double = 0.0
+
+  /**
+   * Quanto de [distanceMeters] ja foi gravado no banco. O service so faz
+   * flush a cada N pontos, entao o odometro tem de ser
+   * `totalNoBanco - lastFlushedDistance + distanceMeters`.
+   * Sem isso a parte ainda nao gravada seria contada duas vezes (ou o
+   * odometro ficaria atrasado, dependendo de como se somasse).
+   */
+  @Volatile var lastFlushedDistance: Double = 0.0
+
+  @Volatile var acceptedPoints: Int = 0
+
+  @Volatile var rejectedPoints: Int = 0
+
+  @Volatile var source: String = "none"
+
+  @Volatile var lastError: String? = null
+
+  fun beginTrip(): String {
+    val id = UUID.randomUUID().toString()
+    tripId = id
+    startedAt = System.currentTimeMillis()
+    distanceMeters = 0.0
+    lastFlushedDistance = 0.0
+    acceptedPoints = 0
+    rejectedPoints = 0
+    lastError = null
+    isRunning = true
+    return id
+  }
+
+  fun endTrip() {
+    isRunning = false
+    tripId = null
+    startedAt = 0L
+    distanceMeters = 0.0
+    lastFlushedDistance = 0.0
+    acceptedPoints = 0
+    rejectedPoints = 0
+    source = "none"
+  }
+
+  fun fail(message: String) {
+    lastError = message
+    endTrip()
+  }
+
+  /** Snapshot imutavel para enviar ao JS. */
+  fun toMap(): Map<String, Any?> = mapOf(
+    "isRunning" to isRunning,
+    "tripId" to tripId,
+    "startedAt" to if (isRunning) startedAt else null,
+    "distanceMeters" to distanceMeters,
+    "acceptedPoints" to acceptedPoints,
+    "rejectedPoints" to rejectedPoints,
+    "source" to source,
+    "lastError" to lastError
+  )
+}

@@ -1,0 +1,95 @@
+package expo.modules.tanquetracking
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+
+/** Fonte baseada em FusedLocationProviderClient (Play Services). */
+class FusedLocationSource(
+  private val context: Context,
+  private val onEvent: (LocationEvent) -> Unit
+) : LocationSource {
+
+  private val fused: FusedLocationProviderClient =
+    LocationServices.getFusedLocationProviderClient(context)
+
+  private val filter = PointFilter()
+
+  private val callback = object : LocationCallback() {
+    /**
+     * `LocationResult` pode trazer VARIOS pontos de uma vez (batch, comum quando
+     * o app volta do segundo plano ou reconecta). Ler so `lastLocation`
+     * descartaria o resto e subestimaria a distancia.
+     *
+     * Do ponto mais antigo para o mais novo, porque o filtro depende da ordem
+     * e da velocidade entre pontos consecutivos.
+     */
+    override fun onLocationResult(result: LocationResult) {
+      val points = result.locations
+      if (points == null || points.isEmpty()) return
+
+      for (location in points) {
+        val gp = GeoPoint(
+          latitude = location.latitude,
+          longitude = location.longitude,
+          accuracyMeters = location.accuracy.toDouble(),
+          speedMps = if (location.hasSpeed()) location.speed.toDouble() else -1.0,
+          bearingDegrees = if (location.hasBearing()) location.bearing.toDouble() else 0.0,
+          timestampMillis = location.time
+        )
+        val d = filter.offer(gp)
+        if (d.accepted) {
+          onEvent(
+            LocationEvent.Accepted(
+              point = gp,
+              distanceMeters = d.distanceMeters,
+              reason = d.reason
+            )
+          )
+        } else {
+          onEvent(LocationEvent.Rejected(point = gp, reason = d.reason))
+        }
+      }
+    }
+  }
+
+  override fun start() {
+    if (!hasFineLocation()) {
+      onEvent(LocationEvent.Error("FINE_LOCATION ausente"))
+      return
+    }
+
+    val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
+      .setMinUpdateIntervalMillis(2000L)
+      .setWaitForAccurateLocation(false)
+      .setMaxUpdateDelayMillis(5000L)
+      .build()
+
+    fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+      .addOnFailureListener { e ->
+        onEvent(LocationEvent.Error("Fused falhou: ${e.localizedMessage ?: e.javaClass.simpleName}"))
+      }
+  }
+
+  override fun stop() {
+    try {
+      fused.removeLocationUpdates(callback)
+    } catch (t: Throwable) {
+    }
+    filter.reset()
+  }
+
+  private fun hasFineLocation(): Boolean =
+    ContextCompat.checkSelfPermission(
+      context,
+      Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+}

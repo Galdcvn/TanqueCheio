@@ -1,0 +1,37 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Abre direto na tela de "isentar o app" sem passar por um dialog extra. -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+  <!--
+    O app so faz sentido com GPS. Marcamos como required para o sistema nao
+    sugerir instalar em tablet sem hardware de localizacao.
+  -->
+  <uses-feature
+    android:name="android.hardware.location.gps"
+    android:required="true" />
+
+  <application>
+    <!--
+      O tipo "location" é obrigatório a partir do Android 14 (API 34): sem ele o
+      startForegroundService() lança SecurityException. O processo do app e o
+      service compartilham memória, por isso o service sobrevive ao JS ser morto.
+
+      stopWithTask=false é o ponto crítico do projeto: com true, matar o app
+      (swipe na visão de recents, ou o sistema sob pressão de memória) derrubaria
+      o rastreamento junto. O usuário encerra por Notificação → Parar, que é o
+      caminho explícito e auditável.
+    -->
+    <service
+      android:name="expo.modules.tanquetracking.TrackingService"
+      android:enabled="true"
+      android:exported="false"
+      android:stopWithTask="false"
+      android:foregroundServiceType="location" />
+  </application>
+</manifest>

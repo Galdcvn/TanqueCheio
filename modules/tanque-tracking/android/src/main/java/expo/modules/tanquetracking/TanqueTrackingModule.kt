@@ -1,0 +1,294 @@
+package expo.modules.tanquetracking
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+private const val REQ_POST_NOTIFICATIONS = 9101
+
+/**
+ * Ponte JS -> foreground service.
+ *
+ * O JS nunca segura referencia ao service: ele so manda um Intent start/stop e
+ * le o estado de [TrackingState]. Assim o ciclo de vida do rastreamento pertence
+ * ao Android, nao ao runtime JavaScript.
+ */
+class TanqueTrackingModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("TanqueTracking")
+
+    Events("onStatusChange")
+
+    // O service nao tem referencia do modulo (ele sobrevive ao JS), entao o
+    // modulo se registra como listener e traduz as mudancas para eventos JS.
+    OnCreate {
+      TrackingBus.addListener { sendEvent("onStatusChange", TrackingState.toMap()) }
+    }
+
+    OnDestroy {
+      TrackingBus.removeListener()
+    }
+
+    AsyncFunction("start") {
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+
+      if (TrackingState.isRunning) return@AsyncFunction TrackingState.toMap()
+
+      // Checagem antecipada: devolve erro legivel ao JS em vez de uma
+      // SecurityException opaca vinda do startForegroundService.
+      val missing = missingPermissions()
+      if (missing.isNotEmpty()) {
+        TrackingState.fail("Permissoes ausentes: ${missing.joinToString(", ")}")
+        sendEvent("onStatusChange", TrackingState.toMap())
+        return@AsyncFunction TrackingState.toMap()
+      }
+
+      val intent = Intent(context, TrackingService::class.java)
+        .setAction(ACTION_START)
+      // startForegroundService exige que o service chame startForeground() em
+      // ate ~5s, senao o Android mata o processo com
+      // ForegroundServiceDidNotStartInTimeException.
+      ContextCompat.startForegroundService(context, intent)
+      TrackingState.toMap()
+    }
+
+    AsyncFunction("stop") {
+      val context = appContext.reactContext
+      if (context != null) {
+        val intent = Intent(context, TrackingService::class.java)
+          .setAction(ACTION_STOP)
+        // startService (e nao stopService) porque o service ja esta em foreground
+        // e ele precisa rodar o onStartCommand para fechar o trecho antes de sair.
+        context.startService(intent)
+      }
+      TrackingState.toMap()
+    }
+
+    // Sincrona de proposito: a UI monta o botao Iniciar/Parar e precisa do estado
+    // no primeiro render, sem esperar um Promise.
+    Function("isRunning") {
+      TrackingState.isRunning
+    }
+
+    AsyncFunction("getStatus") {
+      TrackingState.toMap()
+    }
+
+    AsyncFunction("getTrips") { limit: Int ->
+      appContext.reactContext?.let { TrackingStore.get(it).listTrips(limit) } ?: emptyList<Any>()
+    }
+
+    AsyncFunction("getStats") {
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        emptyMap<String, Any>()
+      } else {
+        val db = TrackingStore.get(ctx)
+        mapOf(
+          "totalDistanceMeters" to db.odometerMeters(),
+          "gpsDistanceMeters" to db.gpsDistanceMeters(),
+          "manualDistanceMeters" to db.manualDistanceMeters(),
+          "pointsStored" to db.pointsCount()
+        )
+      }
+    }
+
+    AsyncFunction("getSetting") { key: String ->
+      appContext.reactContext?.let { TrackingStore.get(it).getSetting(key) }
+    }
+
+    AsyncFunction("setSetting") { key: String, value: String ->
+      appContext.reactContext?.let { TrackingStore.get(it).setSetting(key, value) }
+    }
+
+    AsyncFunction("addRefuel") { liters: Double, isFull: Boolean, odometerMeters: Double ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      val now = System.currentTimeMillis()
+      val id = java.util.UUID.randomUUID().toString()
+      TrackingStore.get(ctx).addRefuel(id, now, liters, isFull, odometerMeters)
+      mapOf(
+        "id" to id,
+        "createdAt" to now,
+        "liters" to liters,
+        "isFull" to isFull,
+        "odometerMeters" to odometerMeters
+      )
+    }
+
+    AsyncFunction("listRefuels") { limit: Int ->
+      appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit) } ?: emptyList<Any>()
+    }
+
+    AsyncFunction("updateRefuel") { id: String, liters: Double, isFull: Boolean, odometerMeters: Double ->
+      appContext.reactContext?.let {
+        TrackingStore.get(it).updateRefuel(id, liters, isFull, odometerMeters)
+      }
+    }
+
+    AsyncFunction("addAdjustment") { litersSet: Double, odometerMeters: Double ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      val now = System.currentTimeMillis()
+      val id = java.util.UUID.randomUUID().toString()
+      TrackingStore.get(ctx).addAdjustment(id, now, litersSet, odometerMeters)
+      mapOf(
+        "id" to id,
+        "createdAt" to now,
+        "litersSet" to litersSet,
+        "odometerMeters" to odometerMeters
+      )
+    }
+
+    AsyncFunction("listAdjustments") { limit: Int ->
+      appContext.reactContext?.let {
+        TrackingStore.get(it).listAdjustments(limit)
+      } ?: emptyList<Any>()
+    }
+
+    AsyncFunction("softDelete") { table: String, id: String ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      // Whitelist: o JS nao pode passar nome de tabela livre. "settings" fica
+      // de fora de proposito — a coluna deleted_at nao existe nessa tabela e o
+      // UPDATE quebraria com "no such column".
+      val safeTable = when (table) {
+        "trips", "refuels", "tank_adjustments", "manual_distances" -> table
+        else -> throw IllegalArgumentException("table invalida: $table")
+      }
+      TrackingStore.get(ctx).softDelete(safeTable, id)
+    }
+
+    /**
+     * Pega um registro especifico. O JS le listas inteiras e filtra, o que
+     * simplesmente nao existe para registros grandes: 200 abastecimentos sao
+     * 200 linhas de banco para cada leitura do painel.
+     */
+    AsyncFunction("getRefuel") { id: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      TrackingStore.get(ctx).getRefuel(id)
+    }
+
+    AsyncFunction("getAdjustment") { id: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      TrackingStore.get(ctx).getAdjustment(id)
+    }
+
+    /**
+     * Quantos registros ainda nao subiram para o servidor da Fase 4.
+     *
+     * Toda escrita põe synced = 0 e a contagem ignora os registros com
+     * deleted_at (esses sao exclusoes que ainda precisam propagar). Por enquanto
+     * e so bookkeeping: nenhuma requisicao sai do dispositivo.
+     */
+    /**
+     * POST_NOTIFICATIONS (Android 13+). expo-notifications resolveria isso, mas
+     * a unica permissao que este app pede alem de localizacao e esta, e pedir
+     * o pacote inteiro por causa dela nao compensa. Abaixo de 13, o sistema
+     * concede implicitamente e o app nao tem o que perguntar.
+     */
+    Function("hasNotificationPermission") {
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        true
+      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+          ctx,
+          Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+      } else {
+        true
+      }
+    }
+
+    AsyncFunction("requestNotificationPermission") {
+      val ctx = appContext.reactContext
+        ?: return@AsyncFunction false
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@AsyncFunction true
+      if (
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+      ) {
+        return@AsyncFunction true
+      }
+
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      ActivityCompat.requestPermissions(
+        activity,
+        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+        REQ_POST_NOTIFICATIONS
+      )
+      // O resultado chega no callback; quem chama precisa reler
+      // hasNotificationPermission() depois.
+      false
+    }
+
+    AsyncFunction("addManualDistance") { meters: Double, odometerMeters: Double ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      val now = System.currentTimeMillis()
+      val id = java.util.UUID.randomUUID().toString()
+      TrackingStore.get(ctx).addManualDistance(id, now, meters, odometerMeters)
+      mapOf(
+        "id" to id,
+        "createdAt" to now,
+        "meters" to meters,
+        "odometerMeters" to odometerMeters
+      )
+    }
+
+    AsyncFunction("listManualDistances") { limit: Int ->
+      appContext.reactContext?.let {
+        TrackingStore.get(it).listManualDistances(limit)
+      } ?: emptyList<Any>()
+    }
+
+    AsyncFunction("getManualDistance") { id: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      TrackingStore.get(ctx).getManualDistance(id)
+    }
+
+    AsyncFunction("updateManualDistance") { id: String, meters: Double, odometerMeters: Double ->
+      appContext.reactContext?.let {
+        TrackingStore.get(it).updateManualDistance(id, meters, odometerMeters)
+      }
+    }
+
+    AsyncFunction("getPendingSyncCount") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction 0
+      TrackingStore.get(ctx).pendingSyncCount()
+    }
+
+    /** Zera o contador de pendencia depois de um envio bem-sucedido. */
+    AsyncFunction("markSynced") { table: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction
+      val safeTable = when (table) {
+        "trips", "refuels", "tank_adjustments", "manual_distances", "settings" -> table
+        else -> throw IllegalArgumentException("table invalida: $table")
+      }
+      TrackingStore.get(ctx).markTableSynced(safeTable)
+    }
+  }
+
+  private fun missingPermissions(): List<String> {
+    val context = appContext.reactContext ?: return listOf("contexto")
+    val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      listOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        Manifest.permission.POST_NOTIFICATIONS
+      )
+    } else {
+      listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    return required.filter {
+      ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+  }
+}

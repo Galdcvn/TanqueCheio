@@ -1,0 +1,69 @@
+export type LocationSourceKind = 'fused' | 'locationmanager' | 'none';
+
+export type TrackingStatus = {
+  /** O foreground service está rodando agora. */
+  isRunning: boolean;
+  /** UUID do trecho em andamento (null se parado). */
+  tripId: string | null;
+  /** epoch ms do início do trecho em andamento. */
+  startedAt: number | null;
+  /** Metros acumulados no trecho em andamento. */
+  distanceMeters: number;
+  acceptedPoints: number;
+  rejectedPoints: number;
+  source: LocationSourceKind;
+  /** Último erro fatal (permissão negada, GPS indisponível...). null se tudo certo. */
+  lastError: string | null;
+};
+
+export type TanqueTrackingModuleEvents = {
+  onStatusChange: (status: TrackingStatus) => void;
+};
+
+export type TripSummary = {
+  id: string;
+  startedAt: number;
+  endedAt: number | null;
+  distanceMeters: number;
+  acceptedPoints: number;
+  rejectedPoints: number;
+  source: LocationSourceKind | null;
+};
+
+export type TrackingStats = {
+  /** GPS + entradas manuais: o odômetro efetivo usado pelo motor. */
+  totalDistanceMeters: number;
+  /** Só o que o GPS mediu. */
+  gpsDistanceMeters: number;
+  /** Soma das distâncias informadas à mão. */
+  manualDistanceMeters: number;
+  pointsStored: number;
+};
+
+export type ManualDistanceRow = {
+  id: string;
+  createdAt: number;
+  meters: number;
+  odometerMeters: number | null;
+};
+
+export type RefuelRow = {
+  id: string;
+  createdAt: number;
+  liters: number;
+  isFull: boolean;
+  odometerMeters: number | null;
+};
+
+export type AdjustmentRow = {
+  id: string;
+  createdAt: number;
+  litersSet: number;
+  odometerMeters: number | null;
+};
+
+/**
+ * Tabela onde um registro deletado pode existir. `settings` fica de fora: a
+ * coluna deleted_at nao existe nela.
+ */
+export type DeletableTable = 'trips' | 'refuels' | 'tank_adjustments' | 'manual_distances';

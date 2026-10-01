@@ -1,0 +1,62 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.tanquetracking'
+version = ''
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+
+def useManagedAndroidSdkVersions = false
+if (useManagedAndroidSdkVersions) {
+  useDefaultAndroidSdkVersions()
+} else {
+  buildscript {
+    ext.safeExtGet = { prop, fallback ->
+      rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+    }
+  }
+  project.android {
+    compileSdkVersion safeExtGet("compileSdkVersion", 36)
+    defaultConfig {
+      // 26 (Android 8) em vez de 24: o app precisa de notification channels e
+      // de foreground service com tipo, que so existem de forma confiavel a
+      // partir daqui. Mantem alinhado com o minSdkVersion do app.json.
+      minSdkVersion safeExtGet("minSdkVersion", 26)
+      targetSdkVersion safeExtGet("targetSdkVersion", 36)
+    }
+  }
+}
+
+android {
+  namespace "expo.modules.tanquetracking"
+  defaultConfig {
+    versionCode 1
+    versionName ""
+  }
+  lintOptions {
+    abortOnError false
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+  sourceSets {
+    // Os testes ficam em src/test/java e o codigo em src/main/java; o Gradle
+    // padrao ja resolve isso, mas declaramos explicitamente porque o modulo
+    // local nao usa o layout de pasta de publishing da Expo.
+    test {
+      java.srcDirs = ['src/test/java']
+    }
+  }
+}
+
+dependencies {
+  // Fonte de localização primária (Play Services). A fonte alternativa via
+  // android.location.LocationManager não precisa de dependência nenhuma.
+  implementation "com.google.android.gms:play-services-location:21.3.0"
+
+  // Roda os testes puros (PointFilter/GeoMath) na JVM, sem aparelho.
+  testImplementation "junit:junit:4.13.2"
+}

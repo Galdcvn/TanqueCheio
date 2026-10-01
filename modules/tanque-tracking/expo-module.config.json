@@ -1,0 +1,7 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "name": "TanqueTracking",
+    "modules": ["expo.modules.tanquetracking.TanqueTrackingModule"]
+  }
+}

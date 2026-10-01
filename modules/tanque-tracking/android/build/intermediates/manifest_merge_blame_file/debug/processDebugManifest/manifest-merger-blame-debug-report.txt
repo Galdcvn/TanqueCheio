@@ -1,0 +1,68 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.tanquetracking" >
+4
+5    <uses-sdk android:minSdkVersion="26" />
+6
+7    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+7-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:2:3-79
+7-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:2:20-76
+8    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+8-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:3:3-77
+8-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:3:20-74
+9    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+9-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:4:3-83
+9-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:4:20-80
+10    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+10-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:5:3-75
+10-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:5:20-72
+11    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+11-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:6:3-84
+11-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:6:20-81
+12    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+12-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:7:3-75
+12-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:7:20-72
+13    <!-- Abre direto na tela de "isentar o app" sem passar por um dialog extra. -->
+14    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+14-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:9:3-93
+14-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:9:20-90
+15
+16    <!--
+17    O app so faz sentido com GPS. Marcamos como required para o sistema nao
+18    sugerir instalar em tablet sem hardware de localizacao.
+19    -->
+20    <uses-feature
+20-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:15:3-17:31
+21        android:name="android.hardware.location.gps"
+21-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:16:5-49
+22        android:required="true" />
+22-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:17:5-28
+23
+24    <application>
+24-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:19:3-36:17
+25
+26        <!--
+27      O tipo "location" é obrigatório a partir do Android 14 (API 34): sem ele o
+28      startForegroundService() lança SecurityException. O processo do app e o
+29      service compartilham memória, por isso o service sobrevive ao JS ser morto.
+30
+31      stopWithTask=false é o ponto crítico do projeto: com true, matar o app
+32      (swipe na visão de recents, ou o sistema sob pressão de memória) derrubaria
+33      o rastreamento junto. O usuário encerra por Notificação → Parar, que é o
+34      caminho explícito e auditável.
+35        -->
+36        <service
+36-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:30:5-35:50
+37            android:name="expo.modules.tanquetracking.TrackingService"
+37-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:31:7-65
+38            android:enabled="true"
+38-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:32:7-29
+39            android:exported="false"
+39-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:33:7-31
+40            android:foregroundServiceType="location"
+40-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:35:7-47
+41            android:stopWithTask="false" />
+41-->C:\Users\Caio\Repositorios\TanqueCheioMoto\modules\tanque-tracking\android\src\main\AndroidManifest.xml:34:7-35
+42    </application>
+43
+44</manifest>
