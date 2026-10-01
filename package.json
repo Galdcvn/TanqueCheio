@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:kotlin": "cd android && gradlew :TanqueTracking:compileDebugKotlin :TanqueTracking:compileDebugUnitTestKotlin",
+    "build:kotlin": "node scripts/gradle.mjs :TanqueTracking:compileDebugKotlin :TanqueTracking:compileDebugUnitTestKotlin",
+    "build:apk:debug": "node scripts/gradle.mjs :app:assembleDebug",
     "test:kotlin": "node scripts/test-kotlin.mjs",
     "check": "npm run typecheck && npm run test"
   },

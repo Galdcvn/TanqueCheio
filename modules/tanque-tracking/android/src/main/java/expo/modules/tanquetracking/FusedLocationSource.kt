@@ -33,8 +33,10 @@ class FusedLocationSource(
      * e da velocidade entre pontos consecutivos.
      */
     override fun onLocationResult(result: LocationResult) {
+      // `getLocations()` e @NonNull no Play Services 21.x, entao so resta o
+      // caso vazio. Checar `== null` aqui e codigo morto e o compilador avisa.
       val points = result.locations
-      if (points == null || points.isEmpty()) return
+      if (points.isEmpty()) return
 
       for (location in points) {
         val gp = GeoPoint(
