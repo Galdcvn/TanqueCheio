@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FuelProvider } from '../fuel/FuelContext';
+import { Toast } from '../components/ui/Toast';
 import { color } from '../theme';
 
 /**
@@ -23,6 +24,7 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: color.bg },
             }}
           />
+          <Toast />
         </View>
       </FuelProvider>
     </SafeAreaProvider>

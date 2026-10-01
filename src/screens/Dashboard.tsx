@@ -20,7 +20,6 @@ export default function Dashboard() {
     gpsOdometerMeters,
     dashboard,
     suggestion,
-    notice,
     setNotice,
     addRefuel,
     addAdjustment,
@@ -208,8 +207,6 @@ export default function Dashboard() {
         ) : null}
       </Card>
 
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-
       <Card title="Últimos abastecimentos">
         {refuels.length === 0 ? (
           <Text style={styles.hint}>Nenhum abastecimento registrado.</Text>
@@ -262,7 +259,6 @@ const styles = StyleSheet.create({
   lineValue: { color: color.textBody, fontSize: 13, fontWeight: '600' },
   text: { color: color.textBody, fontSize: 14 },
   hint: { color: color.textMuted, fontSize: 12, lineHeight: 17 },
-  notice: { color: color.info, fontSize: 13, paddingHorizontal: spacing.xs },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

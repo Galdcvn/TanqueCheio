@@ -72,8 +72,19 @@ export function useFuel() {
   const [gpsOdometerMeters, setGpsOdometerMeters] = useState(0);
   const [manualTotalMeters, setManualTotalMeters] = useState(0);
   const [suggestion, setSuggestion] = useState<CapacitySuggestion | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeText] = useState<string | null>(null);
+  const [noticeId, setNoticeId] = useState(0);
   const [loading, setLoading] = useState(true);
+  /**
+   * `noticeId` existe para o toast poder repetir uma mensagem identica. Como o
+   * texto sozinho nao muda quando a pessoa repete a mesma acao (dois toques em
+   * "Salvar" com valor invalido), um efeito dependente so do texto nao
+   * dispararia a segunda vez.
+   */
+  const setNotice = useCallback((text: string) => {
+    setNoticeText(text);
+    setNoticeId((n) => n + 1);
+  }, []);
   // Precisa ser ref e nao estado: escrever no estado durante o render causaria
   // um laco (setState -> render -> effect -> setState).
   const lastSnapshot = useRef<string>('');
@@ -237,7 +248,7 @@ export function useFuel() {
   const removeRecord = useCallback(
     async (table: 'refuels' | 'tank_adjustments' | 'manual_distances', id: string) => {
       await TanqueTracking.softDelete(table, id);
-      setNotice('Registro excluido.');
+      setNotice('Registro excluído.');
       await reload();
     },
     [reload]
@@ -402,6 +413,7 @@ export function useFuel() {
     dashboard,
     suggestion,
     notice,
+    noticeId,
     setNotice,
     addRefuel,
     addAdjustment,

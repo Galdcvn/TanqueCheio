@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import type { Dashboard } from '../fuel/types';
@@ -70,11 +70,11 @@ function arcPath(
   return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y}`;
 }
 
-const SIZE = 216;
-const CX = SIZE / 2;
-const CY = SIZE / 2;
-const RADIUS = 84;
-const STROKE = 15;
+const BASE = 216;
+const MAX_SIZE = 260;
+const MIN_SIZE = 160;
+/** Padding somado da rota (`spacing.lg` x2) e do cartao que envolve o medidor. */
+const SIDE_PADDING = 64;
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
 
 type Tone = 'good' | 'warn' | 'bad';
@@ -86,14 +86,27 @@ type Props = {
 };
 
 export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: Props) {
-  const { fraction, needleAngle, reserveFraction, tone } = useMemo(() => {
+  const { width } = useWindowDimensions();
+
+  /**
+   * O medidor era um `SIZE = 216` fixo, o que estourava a largura em telas
+   * estreitas e deixava um circulo pequeno no meio de um tablet. Tudo aqui e
+   * uma fracao de `BASE`, entao a escala muda sem alterar as proporcoes.
+   */
+  const size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, width - SIDE_PADDING));
+  const k = size / BASE;
+  const CX = size / 2;
+  const CY = size / 2;
+  const RADIUS = 84 * k;
+  const STROKE = 15 * k;
+
+  const { needleAngle, reserveFraction, tone } = useMemo(() => {
     const cap = capacityLiters > 0 ? capacityLiters : 1;
     const f = clamp01(dashboard.litersRemaining / cap);
     // A anotacao e necessaria: sem ela o literal vira `string` e o `stateLabel`
     // deixa de casar com a uniao de tres valores.
     const t: Tone = dashboard.isEmpty ? 'bad' : dashboard.isReserve ? 'warn' : 'good';
     return {
-      fraction: f,
       needleAngle: angleFor(f),
       reserveFraction: clamp01(reserveLiters / cap),
       tone: t,
@@ -103,13 +116,13 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
   const toneColor =
     tone === 'bad' ? color.bad : tone === 'warn' ? color.warn : color.good;
 
-  const needleOuter = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 3, needleAngle);
-  const needleInner = pointOnArc(CX, CY, 15, needleAngle);
+  const needleOuter = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 3 * k, needleAngle);
+  const needleInner = pointOnArc(CX, CY, 15 * k, needleAngle);
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.gaugeBox}>
-        <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+      <View style={[styles.gaugeBox, { width: size, height: size }]}>
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           {/* Trilho vazio: fundo do arco. */}
           <Path
             d={arcPath(CX, CY, RADIUS, 180, 0)}
@@ -132,12 +145,12 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
           {reserveFraction > 0 && reserveFraction < 1 ? (
             <>
               <Line
-                x1={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 4, angleFor(reserveFraction)).x}
-                y1={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 4, angleFor(reserveFraction)).y}
-                x2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12, angleFor(reserveFraction)).x}
-                y2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12, angleFor(reserveFraction)).y}
+                x1={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 4 * k, angleFor(reserveFraction)).x}
+                y1={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 4 * k, angleFor(reserveFraction)).y}
+                x2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12 * k, angleFor(reserveFraction)).x}
+                y2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12 * k, angleFor(reserveFraction)).y}
                 stroke={color.gaugeReserve}
-                strokeWidth={3}
+                strokeWidth={3 * k}
                 strokeLinecap="round"
               />
             </>
@@ -145,8 +158,8 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
 
           {/* Marcas de 0 a cheio. */}
           {TICKS.map((t) => {
-            const inner = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 2, angleFor(t));
-            const outer = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 8, angleFor(t));
+            const inner = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 2 * k, angleFor(t));
+            const outer = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 8 * k, angleFor(t));
             return (
               <Line
                 key={t}
@@ -155,7 +168,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
                 x2={outer.x}
                 y2={outer.y}
                 stroke={color.gaugeTick}
-                strokeWidth={2}
+                strokeWidth={2 * k}
                 strokeLinecap="round"
               />
             );
@@ -168,31 +181,33 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
             x2={needleOuter.x}
             y2={needleOuter.y}
             stroke={toneColor}
-            strokeWidth={4}
+            strokeWidth={4 * k}
             strokeLinecap="round"
           />
-          <Circle cx={CX} cy={CY} r={9} fill={toneColor} />
-          <Circle cx={CX} cy={CY} r={3.5} fill={color.bg} />
+          <Circle cx={CX} cy={CY} r={9 * k} fill={toneColor} />
+          <Circle cx={CX} cy={CY} r={3.5 * k} fill={color.bg} />
         </Svg>
 
         {/* Leitura no centro do arco: o numero que o usuario procura. */}
         <View style={styles.center} pointerEvents="none">
-          <Text style={[styles.liters, { color: toneColor }]}>
+          <Text style={[styles.liters, { color: toneColor, fontSize: 32 * k }]}>
             {num(dashboard.litersRemaining, 1)}
           </Text>
-          <Text style={styles.unit}>litros</Text>
-          <Text style={styles.range}>~{num(dashboard.rangeKm, 0)} km</Text>
+          <Text style={[styles.unit, { fontSize: 11 * k }]}>litros</Text>
+          <Text style={[styles.range, { fontSize: 13 * k }]}>~{num(dashboard.rangeKm, 0)} km</Text>
         </View>
       </View>
 
+      {/*
+        O rodape repete o estado em texto porque a cor do arco nao distingue
+        "vazio" de "reserva" para quem nao distingue verde de vermelho. O
+        percentual cheio e o consumo NAO aparecem aqui: o primeiro e o proprio
+        medidor, e o segundo ja e uma metrica do painel logo abaixo.
+      */}
       <View style={styles.footer}>
         <Text style={[styles.state, { color: toneColor }]}>{stateLabel(tone)}</Text>
         <Text style={styles.hint}>
           reserva em ~{num(reserveLiters, 1)} L • tanque ~{num(capacityLiters, 1)} L
-        </Text>
-        <Text style={styles.hint}>
-          {Math.round(fraction * 100)}% cheio • consumo{' '}
-          {num(dashboard.consumptionKmPerLiter, 1)} km/l
         </Text>
       </View>
     </View>
@@ -207,7 +222,7 @@ function stateLabel(tone: Tone): string {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: spacing.sm },
-  gaugeBox: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
+  gaugeBox: { alignItems: 'center', justifyContent: 'center' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   liters: { fontSize: 32, fontWeight: '800' },
   unit: { color: color.textMuted, fontSize: 11, marginTop: -2 },

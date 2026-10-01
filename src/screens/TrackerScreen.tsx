@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
+  Vibration,
   View,
 } from 'react-native';
 
@@ -22,6 +24,9 @@ import { color, radius, spacing } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+
+/** Abaixo disso nao ha trecho a perder, entao o dialogo de parada e ruido. */
+const CONFIRM_STOP_METERS = 100;
 
 export default function TrackerScreen() {
   const { status, busy, start, stop, refresh } = useTracking();
@@ -71,6 +76,48 @@ export default function TrackerScreen() {
   const km = status.distanceMeters / 1000;
   const missing = steps.filter((s) => !s.granted);
 
+  /**
+   * Parar e um toque so, mas e o unico que **descarta** trabalho: o trecho
+   * gravado e salvo. Acidentalmente aberto pelo acesso a tela ou pela manga da
+   * camisa, a pessoa perderia a viagem sem nenhum sinal de que tocou ali. Por
+   * isso so perguntamos quando ha trecho de verdade para perder — abaixo de
+   * `CONFIRM_STOP_METERS` o dialogo seria ruido a cada toque.
+   */
+  const toggleRecording = useCallback(() => {
+    if (!status.isRunning) {
+      // Um pulso curto no start e o retorno tátil de que o GPS pegou: olhando
+      // para a moto parada no estacionamento, dava para nao ver a troca de
+      // estado na tela.
+      Vibration.vibrate(35);
+      void start();
+      return;
+    }
+
+    const finish = () => {
+      Vibration.vibrate([0, 40, 90, 40]);
+      void stop();
+    };
+
+    if (status.distanceMeters < CONFIRM_STOP_METERS) {
+      finish();
+      return;
+    }
+
+    Alert.alert(
+      'Parar o rastreamento?',
+      `O trecho atual tem ${status.distanceMeters.toFixed(0)} m e será salvo.`,
+      [
+        { text: 'Continuar gravando', style: 'cancel' },
+        { text: 'Parar e salvar', style: 'destructive', onPress: finish },
+      ]
+    );
+  }, [status.isRunning, status.distanceMeters, start, stop]);
+
+  useEffect(() => {
+    if (!status.lastError) return;
+    Vibration.vibrate([0, 60, 120, 60, 120, 60]);
+  }, [status.lastError]);
+
   // Sem ScrollView aqui: cada rota ja rola dentro de <ScreenScroll>, e dois
   // ScrollViews na mesma direcao aninhados fazem o de dentro nao rolar.
   return (
@@ -118,10 +165,7 @@ export default function TrackerScreen() {
       <View style={styles.recordWrap}>
         <Pressable
           style={[styles.record, status.isRunning ? styles.recordOn : styles.recordOff]}
-          onPress={async () => {
-            if (status.isRunning) await stop();
-            else await start();
-          }}
+          onPress={toggleRecording}
           disabled={busy}
           testID="toggle-tracking"
           accessibilityRole="button"
