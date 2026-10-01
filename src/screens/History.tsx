@@ -54,7 +54,7 @@ export default function History() {
               />
               <View style={styles.row}>
                 <Text style={styles.text}>Cheio</Text>
-                <Switch value={isFull} onValueChange={setIsFull} />
+                <Switch value={isFull} onValueChange={setIsFull} accessibilityLabel="Tanque cheio" />
               </View>
               <View style={styles.row}>
                 <Button label="Salvar" onPress={() => void save()} compact />

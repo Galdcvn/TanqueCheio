@@ -10,7 +10,10 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
  * o desenho e identico em toda plataforma e usa a mesma paleta do tema.
  *
  * Todos os paths vivem num viewBox 24x24 e sao tracejados com 1.8. `play` e
- * `stop` sao preenchidos porque representam uma acao, nao um estado.
+ * `stop` sao preenchidos porque representam uma acao, nao um estado. Todos sao
+ * `accessible={false}`: o desenho e decorativo, e quem nomeia o controle e o
+ * rotulo do botao ou da aba — deixar o SVG como no de foco faria o TalkBack
+ * anunciar "image" antes do texto util.
  */
 
 export type IconName =
@@ -27,7 +30,7 @@ type Draw = (color: string) => ReactNode;
 
 export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
   const shape = shapes[name];
-  const box = { width: size, height: size, viewBox: '0 0 24 24' };
+  const box = { width: size, height: size, viewBox: '0 0 24 24', accessible: false };
 
   return shape.solid ? (
     <Svg {...box} fill={color}>

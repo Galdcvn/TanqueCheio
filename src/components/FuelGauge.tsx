@@ -121,7 +121,15 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.gaugeBox, { width: size, height: size }]}>
+      <View
+        style={[styles.gaugeBox, { width: size, height: size }]}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Tanque com ${num(dashboard.litersRemaining, 1)} litros, autonomia de ${num(
+          dashboard.rangeKm,
+          0
+        )} km. ${stateLabel(tone)}.`}
+      >
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           {/* Trilho vazio: fundo do arco. */}
           <Path

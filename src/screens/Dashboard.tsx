@@ -150,7 +150,11 @@ export default function Dashboard() {
         />
         <View style={styles.switchRow}>
           <Text style={styles.text}>Encheu o tanque</Text>
-          <Switch value={isFull} onValueChange={setIsFull} />
+          <Switch
+            value={isFull}
+            onValueChange={setIsFull}
+            accessibilityLabel="Encheu o tanque"
+          />
         </View>
         <Button label="Registrar abastecimento" onPress={submitRefuel} testID="refuel-submit" />
         <Text style={styles.hint}>
