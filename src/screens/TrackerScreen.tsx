@@ -19,6 +19,7 @@ import {
 import type { PermissionStep } from '../permissions';
 import { useTracking } from '../tracking/useTracking';
 import { color, radius, spacing } from '../theme';
+import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 
@@ -112,9 +113,7 @@ export default function TrackerScreen() {
 
       {/*
         Botao circular de gravar, no mesmo gesto do Strava: o GPS e o servico em
-        primeiro plano so existem entre o play e o stop. O icone e um glifo de
-        Text (nada de fonte de icones) porque o app nao tem dependencia nativa
-        so para desenhar dois simbolos.
+        primeiro plano so existem entre o play e o stop.
       */}
       <View style={styles.recordWrap}>
         <Pressable
@@ -132,7 +131,11 @@ export default function TrackerScreen() {
           {busy ? (
             <ActivityIndicator color={color.textOnAccent} />
           ) : (
-            <Text style={styles.recordGlyph}>{status.isRunning ? '■' : '▶'}</Text>
+            <Icon
+              name={status.isRunning ? 'stop' : 'play'}
+              size={38}
+              color={color.textOnAccent}
+            />
           )}
         </Pressable>
         <Text style={styles.recordCaption}>
@@ -276,7 +279,6 @@ const styles = StyleSheet.create({
   },
   recordOff: { backgroundColor: color.surface, borderColor: color.recordIdle },
   recordOn: { backgroundColor: color.recordActive, borderColor: color.bad },
-  recordGlyph: { color: color.textOnAccent, fontSize: 34, lineHeight: 40 },
   recordCaption: { color: color.textMuted, fontSize: 13, textAlign: 'center' },
   step: { gap: spacing.xs, paddingVertical: spacing.sm },
   stepLabel: { fontSize: 13, fontWeight: '600' },

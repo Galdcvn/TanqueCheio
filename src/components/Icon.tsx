@@ -1,0 +1,98 @@
+import type { ReactNode } from 'react';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+/**
+ * Icones do app desenhados como Path, nao como glifo de Text.
+ *
+ * Os glifos Unicode (`▤ ◎ ⚖ ⛁ ≡`) que estavam antes dependiam da fonte do
+ * sistema: o mesmo codepoint renderizava de um jeito no Android, de outro no
+ * iOS e de outro no Web, e nenhum deles parecia o que o nome sugeria. Como Path
+ * o desenho e identico em toda plataforma e usa a mesma paleta do tema.
+ *
+ * Todos os paths vivem num viewBox 24x24 e sao tracejados com 1.8. `play` e
+ * `stop` sao preenchidos porque representam uma acao, nao um estado.
+ */
+
+export type IconName = 'dashboard' | 'radar' | 'tune' | 'route' | 'list' | 'play' | 'stop';
+
+type Draw = (color: string) => ReactNode;
+
+export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
+  const shape = shapes[name];
+  const box = { width: size, height: size, viewBox: '0 0 24 24' };
+
+  return shape.solid ? (
+    <Svg {...box} fill={color}>
+      {shape.draw(color)}
+    </Svg>
+  ) : (
+    <Svg
+      {...box}
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {shape.draw(color)}
+    </Svg>
+  );
+}
+
+const shapes: Record<IconName, { solid?: boolean; draw: Draw }> = {
+  dashboard: {
+    draw: () => (
+      <>
+        <Path d="M3.5 16.5a8.5 8.5 0 0 1 17 0" />
+        <Path d="M12 16.5 16.5 11" />
+        <Path d="M3 20.5h18" />
+      </>
+    ),
+  },
+  radar: {
+    draw: () => (
+      <>
+        <Circle cx={12} cy={12} r={8} />
+        <Circle cx={12} cy={12} r={2.4} />
+        <Path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+      </>
+    ),
+  },
+  tune: {
+    draw: (color) => (
+      <>
+        <Path d="M4 7h16M4 12h16M4 17h16" />
+        <Circle cx={9} cy={7} r={2.1} fill={color} stroke="none" />
+        <Circle cx={15.5} cy={12} r={2.1} fill={color} stroke="none" />
+        <Circle cx={7.5} cy={17} r={2.1} fill={color} stroke="none" />
+      </>
+    ),
+  },
+  route: {
+    draw: () => (
+      <>
+        <Path d="M5 19c5 0 4.5-5.5 7.5-5.5S17 9 19 9" />
+        <Circle cx={5} cy={19} r={2.2} />
+        <Circle cx={19} cy={9} r={2.2} />
+      </>
+    ),
+  },
+  list: {
+    draw: (color) => (
+      <>
+        <Path d="M9 6h11M9 12h11M9 18h11" />
+        <Circle cx={4.5} cy={6} r={1.4} fill={color} stroke="none" />
+        <Circle cx={4.5} cy={12} r={1.4} fill={color} stroke="none" />
+        <Circle cx={4.5} cy={18} r={1.4} fill={color} stroke="none" />
+      </>
+    ),
+  },
+  play: {
+    solid: true,
+    draw: () => <Path d="M8 5.2 18.5 12 8 18.8z" />,
+  },
+  stop: {
+    solid: true,
+    draw: () => <Rect x={6.2} y={6.2} width={11.6} height={11.6} rx={2.4} />,
+  },
+};
