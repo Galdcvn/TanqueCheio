@@ -3,6 +3,11 @@
 # dependencies
 node_modules/
 
+# O projeto usa npm (package-lock.json e versionado). O yarn.lock nao entra no
+# repositorio: yarn 1 nao instala peerDependency, entao ele nao reproduz a arvore
+# — falta o `vite`, peer do vitest, e o `yarn install` deixa os testes sem rodar.
+yarn.lock
+
 # Expo
 .expo/
 dist/
