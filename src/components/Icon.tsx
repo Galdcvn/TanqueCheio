@@ -13,7 +13,15 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
  * `stop` sao preenchidos porque representam uma acao, nao um estado.
  */
 
-export type IconName = 'dashboard' | 'radar' | 'tune' | 'route' | 'list' | 'play' | 'stop';
+export type IconName =
+  | 'dashboard'
+  | 'radar'
+  | 'tune'
+  | 'route'
+  | 'list'
+  | 'play'
+  | 'stop'
+  | 'close';
 
 type Draw = (color: string) => ReactNode;
 
@@ -94,5 +102,8 @@ const shapes: Record<IconName, { solid?: boolean; draw: Draw }> = {
   stop: {
     solid: true,
     draw: () => <Rect x={6.2} y={6.2} width={11.6} height={11.6} rx={2.4} />,
+  },
+  close: {
+    draw: () => <Path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   },
 };

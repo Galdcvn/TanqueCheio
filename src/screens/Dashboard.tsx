@@ -1,16 +1,21 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useFuel } from '../fuel/FuelContext';
 import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
-import { color, spacing, touchTarget } from '../theme';
+import { color, radius, spacing, touchTarget } from '../theme';
 import FuelGauge from '../components/FuelGauge';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { Sheet } from '../components/ui/Sheet';
 import { TextField } from '../components/ui/TextField';
 import ManualDistance from './ManualDistance';
+
+/** Painel apos o abandono dos cinco cartoes empilhados, na ordem de uso. */
+type SheetKind = 'level' | 'manual' | 'settings';
 
 export default function Dashboard() {
   const {
@@ -36,7 +41,7 @@ export default function Dashboard() {
   const [reserve, setReserve] = useState(
     String(settings.reserveThresholdLiters).replace('.', ',')
   );
-  const [showSettings, setShowSettings] = useState(false);
+  const [sheet, setSheet] = useState<SheetKind | null>(null);
 
   const submitRefuel = () => {
     const v = parseDecimal(liters);
@@ -55,6 +60,7 @@ export default function Dashboard() {
       return;
     }
     setLevel('');
+    setSheet(null);
     void addAdjustment(v);
   };
 
@@ -71,8 +77,11 @@ export default function Dashboard() {
       setNotice('Todos os valores precisam ser maiores que zero.');
       return;
     }
+    setSheet(null);
     void saveSettings(next);
   };
+
+  const latest = refuels[0];
 
   return (
     <View style={styles.wrap}>
@@ -130,7 +139,8 @@ export default function Dashboard() {
         </Card>
       ) : null}
 
-      <Card title="Registrar abastecimento">
+      {/* A acao frequente fica no corpo da tela, nunca atras de um cartao. */}
+      <Card title="Abastecer">
         <TextField
           value={liters}
           onChangeText={setLiters}
@@ -149,9 +159,42 @@ export default function Dashboard() {
         </Text>
       </Card>
 
-      <ManualDistance />
+      {/*
+        O painel mantinha uma copia da lista de abastecimentos que ja existia na
+        aba Historico, sem edicao e sem exclusao. Aqui fica so o ultimo
+        registro, que e o contexto de quem acabou de abastecer; a lista
+        completa, com edicao e exclusao, e a aba.
+      */}
+      <Card>
+        {latest ? (
+          <View style={styles.line}>
+            <Text style={styles.lineLabel}>Último abastecimento</Text>
+            <Text style={styles.lineValue}>
+              {fmtLiters(latest.liters)} {latest.isFull ? '(cheio)' : '(parcial)'}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.hint}>Nenhum abastecimento registrado ainda.</Text>
+        )}
+        <Button
+          label="Ver histórico"
+          variant="ghost"
+          compact
+          onPress={() => router.push('/historico')}
+        />
+      </Card>
 
-      <Card title="Corrigir nível">
+      <View style={styles.secondary}>
+        <SecondaryButton label="Corrigir nível" onPress={() => setSheet('level')} />
+        <SecondaryButton label="Distância manual" onPress={() => setSheet('manual')} />
+        <SecondaryButton label="Configurações" onPress={() => setSheet('settings')} />
+      </View>
+
+      <Sheet visible={sheet === 'level'} title="Corrigir nível" onClose={() => setSheet(null)}>
+        <Text style={styles.text}>
+          Diga quantos litros tem no tanque agora. Isso não mexe no consumo
+          calibrado — só reposiciona o nível estimado.
+        </Text>
         <TextField
           value={level}
           onChangeText={setLevel}
@@ -160,71 +203,49 @@ export default function Dashboard() {
           testID="level-liters"
         />
         <Button label="Corrigir nível" onPress={submitLevel} testID="level-submit" />
-      </Card>
+      </Sheet>
 
-      <Card>
-        <Button
-          label="Configurações"
-          onPress={() => setShowSettings((v) => !v)}
-          variant="ghost"
-          compact
-          accessibilityLabel={showSettings ? 'Fechar configurações' : 'Abrir configurações'}
-        />
+      <Sheet
+        visible={sheet === 'manual'}
+        title="Distância manual"
+        onClose={() => setSheet(null)}
+      >
+        <ManualDistance embedded />
+      </Sheet>
 
-        {showSettings ? (
-          <View style={styles.settingsBody}>
-            <TextField
-              label="Capacidade do tanque (L)"
-              value={cap}
-              onChangeText={setCap}
-              align="right"
-            />
-            <TextField
-              label="Consumo inicial (km/l)"
-              value={init}
-              onChangeText={setInit}
-              align="right"
-            />
-            {settings.consumptionOverrideKmPerLiter != null ? (
-              <Text style={styles.hint}>
-                Consumo travado em{' '}
-                {settings.consumptionOverrideKmPerLiter.toFixed(1).replace('.', ',')} km/l
-                (veja a aba Calibrar). Este valor inicial só vale sem calibração.
-              </Text>
-            ) : null}
-            <TextField
-              label="Limite de reserva (L)"
-              value={reserve}
-              onChangeText={setReserve}
-              align="right"
-            />
-            <Button label="Salvar configurações" onPress={submitSettings} />
-            <Text style={styles.hint}>
-              Trechos com menos de {settings.minCalibrationDistanceKm} km não
-              calibram o consumo (média móvel de {settings.calibrationWindow} trechos).
-            </Text>
-          </View>
+      <Sheet
+        visible={sheet === 'settings'}
+        title="Configurações"
+        onClose={() => setSheet(null)}
+      >
+        <TextField label="Capacidade do tanque (L)" value={cap} onChangeText={setCap} align="right" />
+        <TextField label="Consumo inicial (km/l)" value={init} onChangeText={setInit} align="right" />
+        {settings.consumptionOverrideKmPerLiter != null ? (
+          <Text style={styles.hint}>
+            Consumo travado em{' '}
+            {settings.consumptionOverrideKmPerLiter.toFixed(1).replace('.', ',')} km/l
+            (veja a aba Calibrar). Este valor inicial só vale sem calibração.
+          </Text>
         ) : null}
-      </Card>
-
-      <Card title="Últimos abastecimentos">
-        {refuels.length === 0 ? (
-          <Text style={styles.hint}>Nenhum abastecimento registrado.</Text>
-        ) : (
-          refuels.slice(0, 10).map((r) => (
-            <View key={r.id} style={styles.listRow}>
-              <Text style={styles.text}>
-                {r.liters.toFixed(2).replace('.', ',')} L {r.isFull ? '(cheio)' : '(parcial)'}
-              </Text>
-              <Text style={styles.hint}>
-                {new Date(r.createdAt).toLocaleDateString('pt-BR')} —{' '}
-                {fmtOdometer(r.odometerMeters ?? 0)}
-              </Text>
-            </View>
-          ))
-        )}
-      </Card>
+        <TextField
+          label="Limite de reserva (L)"
+          value={reserve}
+          onChangeText={setReserve}
+          align="right"
+        />
+        <Button label="Salvar configurações" onPress={submitSettings} />
+        <Text style={styles.hint}>
+          Trechos com menos de {settings.minCalibrationDistanceKm} km não calibram o consumo
+          (média móvel de {settings.calibrationWindow} trechos).
+        </Text>
+      </Sheet>
     </View>
+  );
+}
+
+function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Button label={label} variant="ghost" onPress={onPress} style={styles.secondaryButton} />
   );
 }
 
@@ -267,10 +288,11 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: spacing.md },
   suggest: { borderWidth: 1, borderColor: color.warn },
-  settingsBody: { gap: spacing.md },
-  listRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
-    paddingTop: spacing.sm,
+  secondary: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  secondaryButton: {
+    flexGrow: 1,
+    flexBasis: 140,
+    borderRadius: radius.md,
+    minHeight: touchTarget,
   },
 });

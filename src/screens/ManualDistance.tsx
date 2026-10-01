@@ -16,7 +16,7 @@ import { TextField } from '../components/ui/TextField';
  * acerta o combustível sozinho — não é preciso saber km/l nem mexer no
  * consumo.
  */
-export default function ManualDistancePanel() {
+export default function ManualDistancePanel({ embedded = false }: { embedded?: boolean }) {
   const {
     dashboard,
     gpsOdometerMeters,
@@ -49,8 +49,8 @@ export default function ManualDistancePanel() {
   const consumo = dashboard.consumptionKmPerLiter;
   const preview = Number.isFinite(parseDecimal(km)) ? parseDecimal(km) / (consumo || 1) : null;
 
-  return (
-    <Card title="GPS não funcionou?">
+  const body = (
+    <>
       <Text style={styles.text}>
         Informe quantos km você rodou desde a última vez que atualizou. O app
         calcula o gasto com o rendimento atual e acerta o combustível.
@@ -131,7 +131,13 @@ export default function ManualDistancePanel() {
           ))}
         </View>
       ) : null}
-    </Card>
+    </>
+  );
+
+  if (embedded) return <View style={styles.embedded}>{body}</View>;
+
+  return (
+    <Card title="GPS não funcionou?">{body}</Card>
   );
 }
 
@@ -147,4 +153,5 @@ const styles = StyleSheet.create({
   rowText: { gap: 2 },
   actions: { flexDirection: 'row', gap: spacing.sm },
   editBox: { gap: spacing.sm },
+  embedded: { gap: spacing.md },
 });
