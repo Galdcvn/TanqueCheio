@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useFuel } from '../fuel/FuelContext';
 import { fmtKm, parseDecimal } from '../fuel/format';
 import type { ManualDistance } from '../fuel/types';
+import { color, spacing } from '../theme';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { TextField } from '../components/ui/TextField';
 
 /**
  * Entrada manual de distância: o fallback para quando o GPS não funciona.
@@ -46,8 +50,7 @@ export default function ManualDistancePanel() {
   const preview = Number.isFinite(parseDecimal(km)) ? parseDecimal(km) / (consumo || 1) : null;
 
   return (
-    <View style={styles.panel}>
-      <Text style={styles.title}>GPS não funcionou?</Text>
+    <Card title="GPS não funcionou?">
       <Text style={styles.text}>
         Informe quantos km você rodou desde a última vez que atualizou. O app
         calcula o gasto com o rendimento atual e acerta o combustível.
@@ -58,13 +61,12 @@ export default function ManualDistancePanel() {
         <Text style={styles.dim}>Manual: {fmtKm(manualTotalMeters / 1000)}</Text>
       </View>
 
-      <TextInput
-        style={styles.input}
+      <TextField
         value={km}
         onChangeText={setKm}
         placeholder="km rodados (ex.: 180)"
-        placeholderTextColor="#6b7280"
-        keyboardType="decimal-pad"
+        accessibilityLabel="Quilômetros rodados"
+        testID="manual-km"
       />
 
       {preview != null && preview > 0 ? (
@@ -74,9 +76,7 @@ export default function ManualDistancePanel() {
         </Text>
       ) : null}
 
-      <Pressable style={styles.primary} onPress={submit}>
-        <Text style={styles.primaryText}>Adicionar distancia</Text>
-      </Pressable>
+      <Button label="Adicionar distância" onPress={submit} testID="manual-submit" />
 
       {manualDistances.length > 0 ? (
         <View style={styles.list}>
@@ -85,48 +85,45 @@ export default function ManualDistancePanel() {
             <View key={d.id} style={styles.row}>
               {editing?.id === d.id ? (
                 <View style={styles.editBox}>
-                  <TextInput
-                    style={styles.input}
+                  <TextField
                     value={editKm}
                     onChangeText={setEditKm}
-                    keyboardType="decimal-pad"
-                    placeholderTextColor="#6b7280"
+                    accessibilityLabel="Quilômetros editados"
                   />
                   <View style={styles.actions}>
-                    <Pressable style={styles.smallPrimary} onPress={submitEdit}>
-                      <Text style={styles.primaryText}>Salvar</Text>
-                    </Pressable>
-                    <Pressable style={styles.smallGhost} onPress={() => setEditing(null)}>
-                      <Text style={styles.ghostText}>Cancelar</Text>
-                    </Pressable>
+                    <Button label="Salvar" onPress={submitEdit} compact />
+                    <Button
+                      label="Cancelar"
+                      onPress={() => setEditing(null)}
+                      variant="ghost"
+                      compact
+                    />
                   </View>
                 </View>
               ) : (
                 <View style={styles.rowLine}>
                   <View style={styles.rowText}>
-                    <Text style={styles.text}>
-                      +{fmtKm(d.meters / 1000)}
-                    </Text>
+                    <Text style={styles.text}>+{fmtKm(d.meters / 1000)}</Text>
                     <Text style={styles.dim}>
                       {new Date(d.createdAt).toLocaleDateString('pt-BR')}
                     </Text>
                   </View>
                   <View style={styles.actions}>
-                    <Pressable
-                      style={styles.smallGhost}
+                    <Button
+                      label="Editar"
                       onPress={() => {
                         setEditing(d);
                         setEditKm(String(d.meters / 1000).replace('.', ','));
                       }}
-                    >
-                      <Text style={styles.ghostText}>Editar</Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.smallDanger}
+                      variant="ghost"
+                      compact
+                    />
+                    <Button
+                      label="Excluir"
                       onPress={() => void removeRecord('manual_distances', d.id)}
-                    >
-                      <Text style={styles.primaryText}>Excluir</Text>
-                    </Pressable>
+                      variant="danger"
+                      compact
+                    />
                   </View>
                 </View>
               )}
@@ -134,38 +131,20 @@ export default function ManualDistancePanel() {
           ))}
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: '#181b22', borderRadius: 14, padding: 16, gap: 10 },
-  title: { color: '#f5f7fa', fontSize: 16, fontWeight: '700' },
-  text: { color: '#e5e7eb', fontSize: 14, lineHeight: 20 },
-  dim: { color: '#8b93a1', fontSize: 12 },
-  hint: { color: '#93c5fd', fontSize: 12, lineHeight: 17 },
-  breakdown: { flexDirection: 'row', gap: 16 },
-  input: {
-    backgroundColor: '#0f1115',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#2a2f3a',
-    color: '#f5f7fa',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  primary: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700' },
-  ghostText: { color: '#d1d5db', fontWeight: '600', fontSize: 13 },
-  smallPrimary: { backgroundColor: '#2563eb', borderRadius: 8, paddingVertical: 7, paddingHorizontal: 14 },
-  smallGhost: { borderWidth: 1, borderColor: '#374151', borderRadius: 8, paddingVertical: 7, paddingHorizontal: 14 },
-  smallDanger: { backgroundColor: '#7f1d1d', borderRadius: 8, paddingVertical: 7, paddingHorizontal: 14 },
-  list: { gap: 8, marginTop: 6 },
-  listTitle: { color: '#f5f7fa', fontSize: 14, fontWeight: '700' },
-  row: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a2f3a', paddingTop: 8 },
+  text: { color: color.textBody, fontSize: 14, lineHeight: 20 },
+  dim: { color: color.textMuted, fontSize: 12 },
+  hint: { color: color.info, fontSize: 12, lineHeight: 17 },
+  breakdown: { flexDirection: 'row', gap: spacing.lg },
+  list: { gap: spacing.sm, marginTop: spacing.sm },
+  listTitle: { color: color.text, fontSize: 14, fontWeight: '700' },
+  row: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, paddingTop: spacing.sm },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowText: { gap: 2 },
-  actions: { flexDirection: 'row', gap: 8 },
-  editBox: { gap: 8 },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  editBox: { gap: spacing.sm },
 });

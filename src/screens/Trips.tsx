@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import type { TrackingStats, TripSummary } from '../../modules/tanque-tracking';
+import { color, radius, spacing } from '../theme';
 
 function formatWhen(epochMs: number): string {
   const d = new Date(epochMs);
@@ -50,7 +51,7 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Historico de trechos</Text>
+      <Text style={styles.cardTitle}>Histórico de trechos</Text>
 
       {stats ? (
         <>
@@ -66,7 +67,7 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
             km
           </Text>
           <Text style={styles.stats}>
-            Odometro total do app:{' '}
+            Odômetro total do app:{' '}
             {(stats.totalDistanceMeters / 1000).toFixed(1).replace('.', ',')} km
           </Text>
         </>
@@ -95,20 +96,20 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#181b22',
-    borderRadius: 14,
-    padding: 16,
-    gap: 6,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
   },
-  cardTitle: { color: '#f5f7fa', fontSize: 16, fontWeight: '600' },
-  stats: { color: '#8b93a1', fontSize: 12 },
-  muted: { color: '#8b93a1', fontSize: 13 },
+  cardTitle: { color: color.text, fontSize: 16, fontWeight: '600' },
+  stats: { color: color.textMuted, fontSize: 12 },
+  muted: { color: color.textMuted, fontSize: 13 },
   row: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#2a2f3a',
-    paddingTop: 8,
-    marginTop: 4,
+    borderTopColor: color.border,
+    paddingTop: spacing.sm,
+    marginTop: spacing.xs,
   },
-  rowMain: { color: '#f5f7fa', fontSize: 15, fontWeight: '600' },
-  rowSub: { color: '#8b93a1', fontSize: 12 },
+  rowMain: { color: color.text, fontSize: 15, fontWeight: '600' },
+  rowSub: { color: color.textMuted, fontSize: 12 },
 });

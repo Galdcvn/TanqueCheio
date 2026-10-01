@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import type { Dashboard } from '../fuel/types';
+import { color, spacing } from '../theme';
 
 /**
  * Medidor de combustivel em arco, no estilo painel de moto.
@@ -99,7 +100,8 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
     };
   }, [capacityLiters, dashboard, reserveLiters]);
 
-  const color = tone === 'bad' ? '#f87171' : tone === 'warn' ? '#fbbf24' : '#4ade80';
+  const toneColor =
+    tone === 'bad' ? color.bad : tone === 'warn' ? color.warn : color.good;
 
   const needleOuter = pointOnArc(CX, CY, RADIUS - STROKE / 2 - 3, needleAngle);
   const needleInner = pointOnArc(CX, CY, 15, needleAngle);
@@ -111,7 +113,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
           {/* Trilho vazio: fundo do arco. */}
           <Path
             d={arcPath(CX, CY, RADIUS, 180, 0)}
-            stroke="#242a35"
+            stroke={color.gaugeTrack}
             strokeWidth={STROKE}
             strokeLinecap="round"
             fill="none"
@@ -120,7 +122,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
           {/* Preenchimento do nivel atual, na cor do estado do tanque. */}
           <Path
             d={arcPath(CX, CY, RADIUS, 180, needleAngle)}
-            stroke={color}
+            stroke={toneColor}
             strokeWidth={STROKE}
             strokeLinecap="round"
             fill="none"
@@ -134,7 +136,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
                 y1={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 4, angleFor(reserveFraction)).y}
                 x2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12, angleFor(reserveFraction)).x}
                 y2={pointOnArc(CX, CY, RADIUS + STROKE / 2 + 12, angleFor(reserveFraction)).y}
-                stroke="#ef4444"
+                stroke={color.gaugeReserve}
                 strokeWidth={3}
                 strokeLinecap="round"
               />
@@ -152,7 +154,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
                 y1={inner.y}
                 x2={outer.x}
                 y2={outer.y}
-                stroke="#4b5563"
+                stroke={color.gaugeTick}
                 strokeWidth={2}
                 strokeLinecap="round"
               />
@@ -165,17 +167,17 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
             y1={needleInner.y}
             x2={needleOuter.x}
             y2={needleOuter.y}
-            stroke={color}
+            stroke={toneColor}
             strokeWidth={4}
             strokeLinecap="round"
           />
-          <Circle cx={CX} cy={CY} r={9} fill={color} />
-          <Circle cx={CX} cy={CY} r={3.5} fill="#0f1115" />
+          <Circle cx={CX} cy={CY} r={9} fill={toneColor} />
+          <Circle cx={CX} cy={CY} r={3.5} fill={color.bg} />
         </Svg>
 
         {/* Leitura no centro do arco: o numero que o usuario procura. */}
         <View style={styles.center} pointerEvents="none">
-          <Text style={[styles.liters, { color }]}>
+          <Text style={[styles.liters, { color: toneColor }]}>
             {num(dashboard.litersRemaining, 1)}
           </Text>
           <Text style={styles.unit}>litros</Text>
@@ -184,7 +186,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
       </View>
 
       <View style={styles.footer}>
-        <Text style={[styles.state, { color }]}>{stateLabel(tone)}</Text>
+        <Text style={[styles.state, { color: toneColor }]}>{stateLabel(tone)}</Text>
         <Text style={styles.hint}>
           reserva em ~{num(reserveLiters, 1)} L • tanque ~{num(capacityLiters, 1)} L
         </Text>
@@ -204,13 +206,13 @@ function stateLabel(tone: Tone): string {
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: 8 },
+  wrap: { alignItems: 'center', gap: spacing.sm },
   gaugeBox: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   liters: { fontSize: 32, fontWeight: '800' },
-  unit: { color: '#8b93a1', fontSize: 11, marginTop: -2 },
-  range: { color: '#c3c9d4', fontSize: 13, fontWeight: '700', marginTop: 6 },
+  unit: { color: color.textMuted, fontSize: 11, marginTop: -2 },
+  range: { color: color.textBody, fontSize: 13, fontWeight: '700', marginTop: 6 },
   footer: { alignItems: 'center', gap: 2 },
   state: { fontSize: 15, fontWeight: '700' },
-  hint: { color: '#8b93a1', fontSize: 12 },
+  hint: { color: color.textMuted, fontSize: 12 },
 });

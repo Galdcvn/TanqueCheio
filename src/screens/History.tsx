@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import type { TripSummary } from '../../modules/tanque-tracking';
 import { fmtKm, fmtLiters, fmtOdometer, formatDateTime, parseDecimal } from '../fuel/format';
 import { useFuel } from '../fuel/FuelContext';
 import type { Refuel, TankAdjustment } from '../fuel/types';
+import { color, spacing } from '../theme';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { TextField } from '../components/ui/TextField';
 
 /**
  * RF7: historico com edicao e exclusao.
@@ -40,27 +44,26 @@ export default function History() {
       <Text style={styles.h2}>Abastecimentos</Text>
       {refuels.length === 0 ? <Text style={styles.dim}>Nada registrado.</Text> : null}
       {refuels.map((r) => (
-        <View key={r.id} style={styles.card}>
+        <Card key={r.id}>
           {editingRefuel?.id === r.id ? (
             <View style={styles.editBox}>
-              <TextInput
-                style={styles.input}
+              <TextField
                 value={liters}
                 onChangeText={setLiters}
-                keyboardType="decimal-pad"
-                placeholderTextColor="#6b7280"
+                accessibilityLabel="Litros do abastecimento"
               />
               <View style={styles.row}>
                 <Text style={styles.text}>Cheio</Text>
                 <Switch value={isFull} onValueChange={setIsFull} />
               </View>
               <View style={styles.row}>
-                <Pressable style={styles.btn} onPress={() => void save()}>
-                  <Text style={styles.btnText}>Salvar</Text>
-                </Pressable>
-                <Pressable style={styles.btnGhost} onPress={() => setEditingRefuel(null)}>
-                  <Text style={styles.text}>Cancelar</Text>
-                </Pressable>
+                <Button label="Salvar" onPress={() => void save()} compact />
+                <Button
+                  label="Cancelar"
+                  onPress={() => setEditingRefuel(null)}
+                  variant="ghost"
+                  compact
+                />
               </View>
             </View>
           ) : (
@@ -72,55 +75,53 @@ export default function History() {
                 {formatDateTime(r.createdAt)} — {fmtOdometer(r.odometerMeters ?? 0)}
               </Text>
               <View style={styles.row}>
-                <Pressable style={styles.btnSmall} onPress={() => startEdit(r)}>
-                  <Text style={styles.btnText}>Editar</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.btnSmallDanger}
+                <Button label="Editar" onPress={() => startEdit(r)} variant="ghost" compact />
+                <Button
+                  label="Excluir"
                   onPress={() => void removeRecord('refuels', r.id)}
-                >
-                  <Text style={styles.btnText}>Excluir</Text>
-                </Pressable>
+                  variant="danger"
+                  compact
+                />
               </View>
             </View>
           )}
-        </View>
+        </Card>
       ))}
 
-      <Text style={styles.h2}>Correcoes de nivel</Text>
-      {adjustments.length === 0 ? <Text style={styles.dim}>Nenhuma correcao.</Text> : null}
+      <Text style={styles.h2}>Correções de nível</Text>
+      {adjustments.length === 0 ? <Text style={styles.dim}>Nenhuma correção.</Text> : null}
       {adjustments.map((a: TankAdjustment) => (
-        <View key={a.id} style={styles.card}>
-          <Text style={styles.text}>Nivel definido em {fmtLiters(a.litersSet)}</Text>
+        <Card key={a.id}>
+          <Text style={styles.text}>Nível definido em {fmtLiters(a.litersSet)}</Text>
           <Text style={styles.dim}>
             {formatDateTime(a.createdAt)} — {fmtOdometer(a.odometerMeters ?? 0)}
           </Text>
-          <Pressable
-            style={styles.btnSmallDanger}
+          <Button
+            label="Excluir"
             onPress={() => void removeRecord('tank_adjustments', a.id)}
-          >
-            <Text style={styles.btnText}>Excluir</Text>
-          </Pressable>
-        </View>
+            variant="danger"
+            compact
+          />
+        </Card>
       ))}
 
-      <Text style={styles.h2}>Distancias manuais</Text>
+      <Text style={styles.h2}>Distâncias manuais</Text>
       {manualDistances.length === 0 ? (
         <Text style={styles.dim}>Nenhuma entrada manual.</Text>
       ) : (
         manualDistances.map((d) => (
-          <View key={d.id} style={styles.card}>
+          <Card key={d.id}>
             <Text style={styles.text}>+{fmtKm(d.meters / 1000)}</Text>
             <Text style={styles.dim}>
               {formatDateTime(d.createdAt)} — {fmtOdometer(d.odometerMeters ?? 0)}
             </Text>
-            <Pressable
-              style={styles.btnSmallDanger}
+            <Button
+              label="Excluir"
               onPress={() => void removeRecord('manual_distances', d.id)}
-            >
-              <Text style={styles.btnText}>Excluir</Text>
-            </Pressable>
-          </View>
+              variant="danger"
+              compact
+            />
+          </Card>
         ))
       )}
 
@@ -142,55 +143,22 @@ function TripsList() {
   return (
     <>
       {trips.map((t) => (
-        <View key={t.id} style={styles.card}>
+        <Card key={t.id}>
           <Text style={styles.text}>{fmtKm(t.distanceMeters / 1000)}</Text>
           <Text style={styles.dim}>
             {formatDateTime(t.startedAt)} · {t.source === 'fused' ? 'GPS' : 'LocationManager'}
           </Text>
-        </View>
+        </Card>
       ))}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10, paddingBottom: 24 },
-  h2: { color: '#f5f7fa', fontSize: 15, fontWeight: '700', marginTop: 8 },
-  card: {
-    backgroundColor: '#181b22',
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-  },
-  editBox: { gap: 10 },
-  text: { color: '#e5e7eb', fontSize: 14 },
-  dim: { color: '#8b93a1', fontSize: 12 },
-  input: {
-    backgroundColor: '#0f1115',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2a2f3a',
-    color: '#f5f7fa',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  btn: { backgroundColor: '#2563eb', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 16 },
-  btnSmall: {
-    backgroundColor: '#1f2937',
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginTop: 6,
-    marginRight: 8,
-  },
-  btnSmallDanger: {
-    backgroundColor: '#7f1d1d',
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginTop: 6,
-  },
-  btnGhost: { borderWidth: 1, borderColor: '#374151', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 16 },
-  btnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
+  wrap: { gap: spacing.md, paddingBottom: spacing.lg },
+  h2: { color: color.text, fontSize: 15, fontWeight: '700', marginTop: spacing.sm },
+  text: { color: color.textBody, fontSize: 14 },
+  dim: { color: color.textMuted, fontSize: 12 },
+  editBox: { gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' },
 });

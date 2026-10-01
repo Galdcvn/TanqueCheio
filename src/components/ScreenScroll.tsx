@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { color, spacing } from '../theme';
+
 /**
  * Container de rolagem das telas.
  *
@@ -50,10 +52,10 @@ export function ScreenScroll({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0f1115' },
-  content: { paddingHorizontal: 16, gap: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  root: { flex: 1, backgroundColor: color.bg },
+  content: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   headerText: { flex: 1 },
-  title: { color: '#f5f7fa', fontSize: 20, fontWeight: '800' },
-  subtitle: { color: '#8b93a1', fontSize: 12, marginTop: 2 },
+  title: { color: color.text, fontSize: 20, fontWeight: '800' },
+  subtitle: { color: color.textMuted, fontSize: 12, marginTop: 2 },
 });

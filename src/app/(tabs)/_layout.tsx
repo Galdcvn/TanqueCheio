@@ -1,6 +1,8 @@
 import { Tabs } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { color } from '../../theme';
+
 /**
  * Abas inferiores.
  *
@@ -15,9 +17,9 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: styles.bar,
-        tabBarActiveTintColor: '#fff',
-        tabBarInactiveTintColor: '#9ca3af',
-        sceneStyle: { backgroundColor: '#0f1115' },
+        tabBarActiveTintColor: color.text,
+        tabBarInactiveTintColor: color.textMuted,
+        sceneStyle: { backgroundColor: color.bg },
       }}
     >
       <Tabs.Screen
@@ -69,8 +71,8 @@ function Glyph({ char, color }: { char: string; color: string }) {
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: '#181b22',
-    borderTopColor: '#2a2f3a',
+    backgroundColor: color.surface,
+    borderTopColor: color.border,
   },
   glyphWrap: { alignItems: 'center', justifyContent: 'center' },
   glyph: { fontSize: 18, lineHeight: 22 },

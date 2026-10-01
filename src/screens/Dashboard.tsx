@@ -1,10 +1,15 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useFuel } from '../fuel/FuelContext';
 import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
+import { color, spacing, touchTarget } from '../theme';
 import FuelGauge from '../components/FuelGauge';
+import { Banner } from '../components/ui/Banner';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { TextField } from '../components/ui/TextField';
 import ManualDistance from './ManualDistance';
 
 export default function Dashboard() {
@@ -37,7 +42,7 @@ export default function Dashboard() {
   const submitRefuel = () => {
     const v = parseDecimal(liters);
     if (!Number.isFinite(v)) {
-      setNotice('Valor de litros invalido.');
+      setNotice('Valor de litros inválido.');
       return;
     }
     setLiters('');
@@ -47,7 +52,7 @@ export default function Dashboard() {
   const submitLevel = () => {
     const v = parseDecimal(level);
     if (!Number.isFinite(v)) {
-      setNotice('Nivel invalido.');
+      setNotice('Nível inválido.');
       return;
     }
     setLevel('');
@@ -72,9 +77,7 @@ export default function Dashboard() {
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Painel</Text>
-
+      <Card title="Painel">
         <FuelGauge
           dashboard={dashboard}
           capacityLiters={settings.tankCapacityLiters}
@@ -92,15 +95,15 @@ export default function Dashboard() {
 
         <View style={styles.bigRow}>
           <Metric label="Gastos" value={fmtLiters(dashboard.litersUsed)} />
-          <Metric label="Consumo medio" value={fmtConsumption(dashboard.consumptionKmPerLiter)} />
+          <Metric label="Consumo médio" value={fmtConsumption(dashboard.consumptionKmPerLiter)} />
         </View>
 
         <View style={styles.line}>
-          <Text style={styles.lineLabel}>Km desde o ultimo abastecimento</Text>
+          <Text style={styles.lineLabel}>Km desde o último abastecimento</Text>
           <Text style={styles.lineValue}>{fmtKmPrecise(dashboard.distanceSinceReferenceKm)}</Text>
         </View>
         <View style={styles.line}>
-          <Text style={styles.lineLabel}>Odometro do app</Text>
+          <Text style={styles.lineLabel}>Odômetro do app</Text>
           <Text style={styles.lineValue}>{fmtOdometer(odometerMeters)}</Text>
         </View>
         <View style={styles.line}>
@@ -108,122 +111,106 @@ export default function Dashboard() {
           <Text style={styles.lineValue}>{fmtOdometer(gpsOdometerMeters)}</Text>
         </View>
 
-        {dashboard.isReserve ? (
-          <Text style={styles.bannerWarn}>Reserva: ta na hora de abastecer.</Text>
-        ) : null}
-        {dashboard.isEmpty ? (
-          <Text style={styles.bannerBad}>Tanque estimado vazio.</Text>
-        ) : null}
+        {dashboard.isReserve ? <Banner tone="warn">Reserva: tá na hora de abastecer.</Banner> : null}
+        {dashboard.isEmpty ? <Banner tone="bad">Tanque estimado vazio.</Banner> : null}
         {dashboard.capacityWarning ? (
-          <Text style={styles.bannerWarn}>{dashboard.capacityWarning}</Text>
+          <Banner tone="warn">{dashboard.capacityWarning}</Banner>
         ) : null}
-      </View>
+      </Card>
 
       {suggestion ? (
-        <View style={[styles.panel, styles.suggest]}>
-          <Text style={styles.panelTitle}>Capacidade do tanque</Text>
+        <Card title="Capacidade do tanque" style={styles.suggest}>
           <Text style={styles.text}>{suggestion.reason}</Text>
           <View style={styles.row}>
-            <Pressable style={styles.primary} onPress={() => void acceptSuggestion()}>
-              <Text style={styles.primaryText}>
-                Atualizar para {String(suggestion.suggestedLiters).replace('.', ',')} L
-              </Text>
-            </Pressable>
-            <Pressable style={styles.ghost} onPress={dismissSuggestion}>
-              <Text style={styles.ghostText}>Recusar</Text>
-            </Pressable>
+            <Button
+              label={`Atualizar para ${String(suggestion.suggestedLiters).replace('.', ',')} L`}
+              onPress={() => void acceptSuggestion()}
+            />
+            <Button label="Recusar" onPress={dismissSuggestion} variant="ghost" compact />
           </View>
-        </View>
+        </Card>
       ) : null}
 
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Registrar abastecimento</Text>
-        <TextInput
-          style={styles.input}
+      <Card title="Registrar abastecimento">
+        <TextField
           value={liters}
           onChangeText={setLiters}
           placeholder="litros colocados (ex.: 8,5)"
-          placeholderTextColor="#6b7280"
-          keyboardType="decimal-pad"
+          accessibilityLabel="Litros colocados"
+          testID="refuel-liters"
         />
         <View style={styles.switchRow}>
           <Text style={styles.text}>Encheu o tanque</Text>
           <Switch value={isFull} onValueChange={setIsFull} />
         </View>
-        <Pressable style={styles.primary} onPress={submitRefuel}>
-          <Text style={styles.primaryText}>Registrar abastecimento</Text>
-        </Pressable>
+        <Button label="Registrar abastecimento" onPress={submitRefuel} testID="refuel-submit" />
         <Text style={styles.hint}>
-          "Encheu o tanque" e o unico jeito de calibrar o consumo. Abastecimento
-          parcial apenas soma ao nivel estimado.
+          "Encheu o tanque" é o único jeito de calibrar o consumo. Abastecimento
+          parcial apenas soma ao nível estimado.
         </Text>
-      </View>
+      </Card>
 
       <ManualDistance />
 
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Corrigir nivel</Text>
-        <TextInput
-          style={styles.input}
+      <Card title="Corrigir nível">
+        <TextField
           value={level}
           onChangeText={setLevel}
           placeholder="litros que tenho agora (ex.: 4)"
-          placeholderTextColor="#6b7280"
-          keyboardType="decimal-pad"
+          accessibilityLabel="Nível atual em litros"
+          testID="level-liters"
         />
-        <Pressable style={styles.primary} onPress={submitLevel}>
-          <Text style={styles.primaryText}>Corrigir nivel</Text>
-        </Pressable>
-      </View>
+        <Button label="Corrigir nível" onPress={submitLevel} testID="level-submit" />
+      </Card>
 
-      <View style={styles.panel}>
-        <Pressable
-          style={styles.switchRow}
+      <Card>
+        <Button
+          label="Configurações"
           onPress={() => setShowSettings((v) => !v)}
-        >
-          <Text style={styles.panelTitle}>Configuracoes</Text>
-          <Text style={styles.text}>{showSettings ? '-' : '+'}</Text>
-        </Pressable>
+          variant="ghost"
+          compact
+          accessibilityLabel={showSettings ? 'Fechar configurações' : 'Abrir configurações'}
+        />
 
         {showSettings ? (
           <View style={styles.settingsBody}>
-            <Labeled
+            <TextField
               label="Capacidade do tanque (L)"
               value={cap}
-              onChange={setCap}
+              onChangeText={setCap}
+              align="right"
             />
-            <Labeled
+            <TextField
               label="Consumo inicial (km/l)"
               value={init}
-              onChange={setInit}
+              onChangeText={setInit}
+              align="right"
             />
             {settings.consumptionOverrideKmPerLiter != null ? (
               <Text style={styles.hint}>
                 Consumo travado em{' '}
                 {settings.consumptionOverrideKmPerLiter.toFixed(1).replace('.', ',')} km/l
-                (veja a aba Calibrar). Este valor inicial so vale sem calibracao.
+                (veja a aba Calibrar). Este valor inicial só vale sem calibração.
               </Text>
             ) : null}
-            <Labeled
+            <TextField
               label="Limite de reserva (L)"
               value={reserve}
-              onChange={setReserve}
+              onChangeText={setReserve}
+              align="right"
             />
-            <Pressable style={styles.primary} onPress={submitSettings}>
-              <Text style={styles.primaryText}>Salvar configuracoes</Text>
-            </Pressable>
+            <Button label="Salvar configurações" onPress={submitSettings} />
             <Text style={styles.hint}>
-              Trechos com menos de {settings.minCalibrationDistanceKm} km nao
-              calibram o consumo (media movel de {settings.calibrationWindow} trechos).
+              Trechos com menos de {settings.minCalibrationDistanceKm} km não
+              calibram o consumo (média móvel de {settings.calibrationWindow} trechos).
             </Text>
           </View>
         ) : null}
-      </View>
+      </Card>
 
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Ultimos abastecimentos</Text>
+      <Card title="Últimos abastecimentos">
         {refuels.length === 0 ? (
           <Text style={styles.hint}>Nenhum abastecimento registrado.</Text>
         ) : (
@@ -239,7 +226,7 @@ export default function Dashboard() {
             </View>
           ))
         )}
-      </View>
+      </Card>
     </View>
   );
 }
@@ -253,113 +240,41 @@ function Metric({
   value: string;
   tone?: 'good' | 'warn' | 'bad';
 }) {
+  const toneColor =
+    tone === 'good' ? color.good : tone === 'warn' ? color.warn : tone === 'bad' ? color.bad : null;
+
   return (
     <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
-      <Text
-        style={[
-          styles.metricValue,
-          tone === 'good' ? styles.good : null,
-          tone === 'warn' ? styles.warn : null,
-          tone === 'bad' ? styles.bad : null,
-        ]}
-      >
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function Labeled({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <View style={styles.labeled}>
-      <Text style={styles.lineLabel}>{label}</Text>
-      <TextInput
-        style={[styles.input, styles.inputInline]}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        placeholderTextColor="#6b7280"
-      />
+      <Text style={[styles.metricValue, toneColor ? { color: toneColor } : null]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 14 },
-  panel: {
-    backgroundColor: '#181b22',
-    borderRadius: 14,
-    padding: 16,
-    gap: 10,
-  },
-  panelTitle: { color: '#f5f7fa', fontSize: 16, fontWeight: '700' },
-  bigRow: { flexDirection: 'row', gap: 12 },
+  wrap: { gap: spacing.md },
+  bigRow: { flexDirection: 'row', gap: spacing.md },
   metric: { flex: 1, gap: 2 },
-  metricLabel: { color: '#8b93a1', fontSize: 12 },
-  metricValue: { color: '#f5f7fa', fontSize: 26, fontWeight: '800' },
-  good: { color: '#4ade80' },
-  warn: { color: '#fbbf24' },
-  bad: { color: '#f87171' },
-  line: { flexDirection: 'row', justifyContent: 'space-between' },
-  lineLabel: { color: '#8b93a1', fontSize: 13 },
-  lineValue: { color: '#e5e7eb', fontSize: 13, fontWeight: '600' },
-  text: { color: '#e5e7eb', fontSize: 14 },
-  hint: { color: '#8b93a1', fontSize: 12, lineHeight: 17 },
-  notice: { color: '#93c5fd', fontSize: 13, paddingHorizontal: 4 },
-  input: {
-    backgroundColor: '#0f1115',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#2a2f3a',
-    color: '#f5f7fa',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  inputInline: { minWidth: 90, textAlign: 'right' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  primary: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 13,
+  metricLabel: { color: color.textMuted, fontSize: 12 },
+  metricValue: { color: color.text, fontSize: 26, fontWeight: '800' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
+  lineLabel: { color: color.textMuted, fontSize: 13, flex: 1 },
+  lineValue: { color: color.textBody, fontSize: 13, fontWeight: '600' },
+  text: { color: color.textBody, fontSize: 14 },
+  hint: { color: color.textMuted, fontSize: 12, lineHeight: 17 },
+  notice: { color: color.info, fontSize: 13, paddingHorizontal: spacing.xs },
+  switchRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: touchTarget,
   },
-  primaryText: { color: '#fff', fontWeight: '700' },
-  ghost: {
-    borderWidth: 1,
-    borderColor: '#374151',
-    borderRadius: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-  },
-  ghostText: { color: '#d1d5db', fontWeight: '600' },
-  row: { flexDirection: 'row', gap: 10 },
-  suggest: { borderWidth: 1, borderColor: '#f59e0b' },
-  settingsBody: { gap: 10 },
-  labeled: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  listRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a2f3a', paddingTop: 8 },
-  bannerWarn: {
-    color: '#fbbf24',
-    fontSize: 13,
-    backgroundColor: '#3a2f12',
-    borderRadius: 8,
-    padding: 8,
-  },
-  bannerBad: {
-    color: '#fecaca',
-    fontSize: 13,
-    backgroundColor: '#3b1d1d',
-    borderRadius: 8,
-    padding: 8,
+  row: { flexDirection: 'row', gap: spacing.md },
+  suggest: { borderWidth: 1, borderColor: color.warn },
+  settingsBody: { gap: spacing.md },
+  listRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+    paddingTop: spacing.sm,
   },
 });

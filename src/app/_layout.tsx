@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FuelProvider } from '../fuel/FuelContext';
+import { color } from '../theme';
 
 /**
  * Layout raiz. O `FuelProvider` fica aqui (e nao em cada rota) porque o estado
@@ -19,7 +20,7 @@ export default function RootLayout() {
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: '#0f1115' },
+              contentStyle: { backgroundColor: color.bg },
             }}
           />
         </View>
@@ -29,5 +30,5 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0f1115' },
+  root: { flex: 1, backgroundColor: color.bg },
 });

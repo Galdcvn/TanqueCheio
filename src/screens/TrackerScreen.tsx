@@ -18,6 +18,9 @@ import {
 } from '../permissions';
 import type { PermissionStep } from '../permissions';
 import { useTracking } from '../tracking/useTracking';
+import { color, radius, spacing } from '../theme';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
 
 export default function TrackerScreen() {
   const { status, busy, start, stop, refresh } = useTracking();
@@ -71,7 +74,7 @@ export default function TrackerScreen() {
   // ScrollViews na mesma direcao aninhados fazem o de dentro nao rolar.
   return (
     <View style={styles.content} testID="tracker-screen">
-      <View style={styles.card}>
+      <Card>
         <Text
           style={[
             styles.state,
@@ -99,12 +102,12 @@ export default function TrackerScreen() {
         {status.tripId ? (
           <Text style={styles.muted}>trecho {status.tripId.slice(0, 8)}</Text>
         ) : null}
-      </View>
+      </Card>
 
       {status.lastError ? (
-        <View style={[styles.card, styles.errorCard]}>
+        <Card style={styles.errorCard}>
           <Text style={styles.errorText}>{status.lastError}</Text>
-        </View>
+        </Card>
       ) : null}
 
       {/*
@@ -127,7 +130,7 @@ export default function TrackerScreen() {
           accessibilityState={{ busy }}
         >
           {busy ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={color.textOnAccent} />
           ) : (
             <Text style={styles.recordGlyph}>{status.isRunning ? '■' : '▶'}</Text>
           )}
@@ -135,16 +138,13 @@ export default function TrackerScreen() {
         <Text style={styles.recordCaption}>
           {status.isRunning
             ? 'Gravando. Toque para parar e salvar o trecho.'
-            : 'GPS desligado. Toque para comecar a gravar.'}
+            : 'GPS desligado. Toque para começar a gravar.'}
         </Text>
       </View>
 
       {isAndroid ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Permissoes</Text>
-          {loadingPerms ? (
-            <Text style={styles.muted}>verificando...</Text>
-          ) : null}
+        <Card title="Permissões">
+          {loadingPerms ? <Text style={styles.muted}>verificando...</Text> : null}
 
           {steps.map((step) => (
             <View key={step.key} style={styles.step}>
@@ -157,77 +157,82 @@ export default function TrackerScreen() {
                 <Text style={styles.muted}>{step.explanation}</Text>
               ) : null}
               {!step.granted && step.key === 'foreground' ? (
-                <Pressable
-                  style={styles.smallButton}
-                  onPress={async () => {
-                    await requestForeground();
-                    await reloadPerms();
-                  }}
-                >
-                  <Text style={styles.smallButtonText}>Conceder</Text>
-                </Pressable>
+                <View style={styles.stepActions}>
+                  <Button
+                    label="Conceder"
+                    compact
+                    onPress={async () => {
+                      await requestForeground();
+                      await reloadPerms();
+                    }}
+                    accessibilityLabel={`Conceder permissão: ${step.label}`}
+                  />
+                </View>
               ) : null}
               {!step.granted && step.key === 'background' ? (
-                <Pressable
-                  style={styles.smallButton}
-                  onPress={async () => {
-                    await requestBackground();
-                    await reloadPerms();
-                  }}
-                >
-                  <Text style={styles.smallButtonText}>Permitir sempre</Text>
-                </Pressable>
+                <View style={styles.stepActions}>
+                  <Button
+                    label="Permitir sempre"
+                    compact
+                    onPress={async () => {
+                      await requestBackground();
+                      await reloadPerms();
+                    }}
+                    accessibilityLabel={`Permitir sempre: ${step.label}`}
+                  />
+                </View>
               ) : null}
               {!step.granted && step.key === 'services' ? (
-                <Pressable
-                  style={styles.smallButton}
-                  onPress={openLocationSettings}
-                >
-                  <Text style={styles.smallButtonText}>Abrir GPS</Text>
-                </Pressable>
+                <View style={styles.stepActions}>
+                  <Button
+                    label="Abrir GPS"
+                    compact
+                    onPress={openLocationSettings}
+                    accessibilityLabel="Abrir configurações de localização"
+                  />
+                </View>
               ) : null}
               {!step.granted && step.key === 'notifications' ? (
-                <Pressable
-                  style={styles.smallButton}
-                  onPress={async () => {
-                    await requestNotifications();
-                    // O dialog do Android resolve depois; damos um instante e
-                    // relemos o estado real em vez de assumir sucesso.
-                    setTimeout(() => void reloadPerms(), 800);
-                  }}
-                >
-                  <Text style={styles.smallButtonText}>Permitir</Text>
-                </Pressable>
+                <View style={styles.stepActions}>
+                  <Button
+                    label="Permitir"
+                    compact
+                    onPress={async () => {
+                      await requestNotifications();
+                      // O dialog do Android resolve depois; damos um instante e
+                      // relemos o estado real em vez de assumir sucesso.
+                      setTimeout(() => void reloadPerms(), 800);
+                    }}
+                    accessibilityLabel={`Permitir notificações: ${step.label}`}
+                  />
+                </View>
               ) : null}
               {step.key === 'battery' ? (
-                <Pressable
-                  style={styles.smallButton}
-                  onPress={openBatteryOptimizationSettings}
-                >
-                  <Text style={styles.smallButtonText}>Isentar o app</Text>
-                </Pressable>
+                <View style={styles.stepActions}>
+                  <Button
+                    label="Isentar o app"
+                    compact
+                    onPress={openBatteryOptimizationSettings}
+                    accessibilityLabel="Abrir configurações de isentar app da otimização de bateria"
+                  />
+                </View>
               ) : null}
             </View>
           ))}
 
           {missing.length === 0 ? (
-            <Text style={styles.ok}>Todas as permissoes liberadas.</Text>
+            <Text style={styles.ok}>Todas as permissões liberadas.</Text>
           ) : null}
 
-          <Pressable
-            style={styles.ghostButton}
+          <Button
+            label="Bateria: isentar o app (essencial no Samsung/Xiaomi)"
+            variant="ghost"
             onPress={openBatteryOptimizationSettings}
-          >
-            <Text style={styles.ghostButtonText}>
-              Bateria: isentar o app (essencial no Samsung/Xiaomi)
-            </Text>
-          </Pressable>
-        </View>
+          />
+        </Card>
       ) : null}
 
-      <Pressable style={styles.ghostButton} onPress={refresh}>
-        <Text style={styles.ghostButtonText}>Atualizar estado</Text>
-      </Pressable>
+      <Button label="Atualizar estado" variant="ghost" onPress={refresh} />
     </View>
   );
 }
@@ -242,26 +247,25 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14 },
+  content: { gap: spacing.md },
   card: {
-    backgroundColor: '#181b22',
-    borderRadius: 14,
-    padding: 16,
-    gap: 6,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
   },
-  cardTitle: { color: '#f5f7fa', fontSize: 16, fontWeight: '600' },
-  state: { fontSize: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: 4 },
-  stateOn: { color: '#4ade80' },
-  stateOff: { color: '#94a3b8' },
-  liveRow: { flexDirection: 'row', gap: 16 },
+  state: { fontSize: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: spacing.xs },
+  stateOn: { color: color.good },
+  stateOff: { color: color.textMuted },
+  liveRow: { flexDirection: 'row', gap: spacing.lg },
   metric: { flex: 1, gap: 2 },
-  metricLabel: { color: '#8b93a1', fontSize: 12 },
-  metricValue: { color: '#f5f7fa', fontSize: 28, fontWeight: '800' },
-  meta: { color: '#c3c9d4', fontSize: 13 },
-  muted: { color: '#8b93a1', fontSize: 12 },
-  errorCard: { backgroundColor: '#3b1d1d', borderColor: '#ef4444' },
-  errorText: { color: '#fecaca', fontSize: 13 },
-  recordWrap: { alignItems: 'center', gap: 10 },
+  metricLabel: { color: color.textMuted, fontSize: 12 },
+  metricValue: { color: color.text, fontSize: 28, fontWeight: '800' },
+  meta: { color: color.textBody, fontSize: 13 },
+  muted: { color: color.textMuted, fontSize: 12 },
+  errorCard: { backgroundColor: color.surfaceBad, borderWidth: 1, borderColor: color.bad },
+  errorText: { color: color.bad, fontSize: 13 },
+  recordWrap: { alignItems: 'center', gap: spacing.md },
   record: {
     width: 96,
     height: 96,
@@ -270,29 +274,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 4,
   },
-  // Parado: contorno fino, para o botao nao parecer "ligado" antes da hora.
-  recordOff: { backgroundColor: '#181b22', borderColor: '#22c55e' },
-  recordOn: { backgroundColor: '#dc2626', borderColor: '#f87171' },
-  recordGlyph: { color: '#fff', fontSize: 34, lineHeight: 40 },
-  recordCaption: { color: '#8b93a1', fontSize: 13, textAlign: 'center' },
-  step: { gap: 4, paddingVertical: 6 },
+  recordOff: { backgroundColor: color.surface, borderColor: color.recordIdle },
+  recordOn: { backgroundColor: color.recordActive, borderColor: color.bad },
+  recordGlyph: { color: color.textOnAccent, fontSize: 34, lineHeight: 40 },
+  recordCaption: { color: color.textMuted, fontSize: 13, textAlign: 'center' },
+  step: { gap: spacing.xs, paddingVertical: spacing.sm },
   stepLabel: { fontSize: 13, fontWeight: '600' },
-  ok: { color: '#4ade80' },
-  nok: { color: '#fbbf24' },
-  smallButton: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  smallButtonText: { color: '#fff', fontWeight: '600', fontSize: 12 },
-  ghostButton: {
-    borderWidth: 1,
-    borderColor: '#333947',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  ghostButtonText: { color: '#c3c9d4', fontSize: 13, fontWeight: '600' },
+  ok: { color: color.good },
+  nok: { color: color.warn },
+  stepActions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

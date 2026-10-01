@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { ScreenScroll } from '../../components/ScreenScroll';
 import { useFuel } from '../../fuel/FuelContext';
 import Trips from '../../screens/Trips';
+import { color, radius, spacing } from '../../theme';
 
 export default function TrechosRoute() {
   const { reload } = useFuel();
@@ -32,10 +33,10 @@ export default function TrechosRoute() {
 
 const styles = StyleSheet.create({
   refresh: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#181b22',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
   },
-  refreshText: { color: '#9ca3af', fontWeight: '600', fontSize: 12 },
+  refreshText: { color: color.textMuted, fontWeight: '600', fontSize: 12 },
 });
