@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 import { useFuel } from '../fuel/FuelContext';
 import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
+import FuelGauge from '../components/FuelGauge';
 import ManualDistance from './ManualDistance';
 
 export default function Dashboard() {
@@ -73,6 +74,12 @@ export default function Dashboard() {
     <View style={styles.wrap}>
       <View style={styles.panel}>
         <Text style={styles.panelTitle}>Painel</Text>
+
+        <FuelGauge
+          dashboard={dashboard}
+          capacityLiters={settings.tankCapacityLiters}
+          reserveLiters={settings.reserveThresholdLiters}
+        />
 
         <View style={styles.bigRow}>
           <Metric

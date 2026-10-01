@@ -51,6 +51,19 @@ function isNullable(key: keyof Settings): key is NullableSettingKey {
   return key === 'consumptionOverrideKmPerLiter';
 }
 
+/**
+ * Mensagem legivel de um erro vindo da ponte nativa.
+ *
+ * O Android anexa o nome da classe e o codigo SQLite ("SQLiteException:
+ * Queries can be performed using SQLiteDatabase query or rawQuery methods
+ * only"), que e ruido para quem so quer saber que algo falhou.
+ */
+function describe(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const first = raw.split('\n')[0].trim();
+  return first.length > 140 ? `${first.slice(0, 140)}...` : first;
+}
+
 export function useFuel() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [refuels, setRefuels] = useState<Refuel[]>([]);
@@ -66,19 +79,29 @@ export function useFuel() {
   const lastSnapshot = useRef<string>('');
 
   const reload = useCallback(async () => {
-    const [r, a, md, stats, s] = await Promise.all([
-      TanqueTracking.listRefuels(200),
-      TanqueTracking.listAdjustments(200),
-      TanqueTracking.listManualDistances(500),
-      TanqueTracking.getStats(),
-      loadSettings(),
-    ]);
-    setRefuels(r);
-    setAdjustments(a);
-    setManualDistances(md);
-    setGpsOdometerMeters(stats.gpsDistanceMeters);
-    setManualTotalMeters(stats.manualDistanceMeters);
-    setSettings(s);
+    try {
+      const [r, a, md, stats, s] = await Promise.all([
+        TanqueTracking.listRefuels(200),
+        TanqueTracking.listAdjustments(200),
+        TanqueTracking.listManualDistances(500),
+        TanqueTracking.getStats(),
+        loadSettings(),
+      ]);
+      setRefuels(r);
+      setAdjustments(a);
+      setManualDistances(md);
+      setGpsOdometerMeters(stats.gpsDistanceMeters);
+      setManualTotalMeters(stats.manualDistanceMeters);
+      setSettings(s);
+    } catch (err) {
+      // `Promise.all` rejeita no primeiro erro, entao uma unica chamada que
+      // falha deixaria `loading` preso em true e o painel inteiro sem dado.
+      // Tambem nao queremos "Uncaught (in promise)" no console: o chamador
+      // descarta a promise com `void reload()`.
+      setLoading(false);
+      setNotice(`Nao consegui ler os dados: ${describe(err)}`);
+      return;
+    }
     setLoading(false);
   }, []);
 

@@ -38,9 +38,20 @@ class TankDbHelper(context: Context) :
     setWriteAheadLoggingEnabled(true)
   }
 
+  /**
+   * Se outra thread travar a escrita, espera ate 5s em vez de falhar na hora.
+   *
+   * O PRAGMA tem que ir por `rawQuery`, nunca por `execSQL`. `execSQL` no
+   * Android recusa qualquer statement que devolve linha, e `PRAGMA busy_timeout
+   * = N` devolve o valor novo. Com `execSQL` ele estoura
+   * `SQLiteException: Queries can be performed using SQLiteDatabase query or
+   * rawQuery methods only` DENTRO do onConfigure — ou seja, no primeiro acesso
+   * ao banco. Como o helper nunca chega a inicializar, toda chamada posterior
+   * (listRefuels, setSetting, getStats...) falha com o mesmo erro, o que faz
+   * o problema aparecer como se fosse de varias funcoes quando e uma so.
+   */
   override fun onConfigure(db: SQLiteDatabase) {
-    // Se outra thread travar a escrita, espera ate 5s em vez de falhar na hora.
-    db.execSQL("PRAGMA busy_timeout = 5000")
+    db.rawQuery("PRAGMA busy_timeout = 5000", null).use { c -> c.moveToFirst() }
   }
 
   override fun onCreate(db: SQLiteDatabase) {

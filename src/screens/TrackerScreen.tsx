@@ -53,11 +53,16 @@ export default function TrackerScreen() {
 
   useEffect(() => {
     void reloadPerms();
+    // Enquanto parado nao faz sentido consultar permissao a cada 2s: o app fica
+    // acordado, e o usuario nao mudou nada. So enquanto ha gravacao em curso a
+    // tela precisa se atualizar sozinha (a reserva vaza permissao de localizacao
+    // no meio da viagem, por exemplo).
+    if (!status.isRunning) return;
     const unsub = setInterval(() => {
       void reloadPerms();
     }, 2000);
     return () => clearInterval(unsub);
-  }, [reloadPerms]);
+  }, [reloadPerms, status.isRunning]);
 
   const km = status.distanceMeters / 1000;
   const missing = steps.filter((s) => !s.granted);
@@ -73,7 +78,7 @@ export default function TrackerScreen() {
             status.isRunning ? styles.stateOn : styles.stateOff,
           ]}
         >
-          {status.isRunning ? 'RASTREANDO' : 'PARADO'}
+          {status.isRunning ? 'GRAVANDO' : 'PARADO'}
         </Text>
 
         <View style={styles.liveRow}>
@@ -102,26 +107,37 @@ export default function TrackerScreen() {
         </View>
       ) : null}
 
-      <Pressable
-        style={[
-          styles.button,
-          status.isRunning ? styles.buttonStop : styles.buttonStart,
-        ]}
-        onPress={async () => {
-          if (status.isRunning) await stop();
-          else await start();
-        }}
-        disabled={busy}
-        testID="toggle-tracking"
-      >
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>
-            {status.isRunning ? 'Parar rastreamento' : 'Iniciar rastreamento'}
-          </Text>
-        )}
-      </Pressable>
+      {/*
+        Botao circular de gravar, no mesmo gesto do Strava: o GPS e o servico em
+        primeiro plano so existem entre o play e o stop. O icone e um glifo de
+        Text (nada de fonte de icones) porque o app nao tem dependencia nativa
+        so para desenhar dois simbolos.
+      */}
+      <View style={styles.recordWrap}>
+        <Pressable
+          style={[styles.record, status.isRunning ? styles.recordOn : styles.recordOff]}
+          onPress={async () => {
+            if (status.isRunning) await stop();
+            else await start();
+          }}
+          disabled={busy}
+          testID="toggle-tracking"
+          accessibilityRole="button"
+          accessibilityLabel={status.isRunning ? 'Parar rastreamento' : 'Iniciar rastreamento'}
+          accessibilityState={{ busy }}
+        >
+          {busy ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.recordGlyph}>{status.isRunning ? '■' : '▶'}</Text>
+          )}
+        </Pressable>
+        <Text style={styles.recordCaption}>
+          {status.isRunning
+            ? 'Gravando. Toque para parar e salvar o trecho.'
+            : 'GPS desligado. Toque para comecar a gravar.'}
+        </Text>
+      </View>
 
       {isAndroid ? (
         <View style={styles.card}>
@@ -245,15 +261,20 @@ const styles = StyleSheet.create({
   muted: { color: '#8b93a1', fontSize: 12 },
   errorCard: { backgroundColor: '#3b1d1d', borderColor: '#ef4444' },
   errorText: { color: '#fecaca', fontSize: 13 },
-  button: {
-    height: 54,
-    borderRadius: 14,
+  recordWrap: { alignItems: 'center', gap: 10 },
+  record: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 4,
   },
-  buttonStart: { backgroundColor: '#16a34a' },
-  buttonStop: { backgroundColor: '#dc2626' },
-  buttonText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  // Parado: contorno fino, para o botao nao parecer "ligado" antes da hora.
+  recordOff: { backgroundColor: '#181b22', borderColor: '#22c55e' },
+  recordOn: { backgroundColor: '#dc2626', borderColor: '#f87171' },
+  recordGlyph: { color: '#fff', fontSize: 34, lineHeight: 40 },
+  recordCaption: { color: '#8b93a1', fontSize: 13, textAlign: 'center' },
   step: { gap: 4, paddingVertical: 6 },
   stepLabel: { fontSize: 13, fontWeight: '600' },
   ok: { color: '#4ade80' },

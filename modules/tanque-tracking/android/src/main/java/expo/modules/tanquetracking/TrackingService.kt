@@ -96,6 +96,11 @@ class TrackingService : Service() {
 
   override fun onDestroy() {
     reserveHandler.removeCallbacks(reserveTick)
+    // Teardown defensivo: se o Android derrubar o service no meio de uma
+    // gravacao, o callback de localizacao precisa sair junto, senao o GPS fica
+    // ligado sem ninguem medindo — exatamente o oposto da regra "so rastreia
+    // depois que o usuario da play".
+    releaseSources()
     super.onDestroy()
   }
 
@@ -104,10 +109,17 @@ class TrackingService : Service() {
       ACTION_START -> startTracking()
       ACTION_STOP -> stopTracking()
       else -> {
-        // Caso o service tenha sido reiniciado pelo Android (por exemplo
-        // depois de o processo ser morto), mas nao temos um trecho ativo,
-        // simplesmente encerrar.
-        if (!TrackingState.isRunning) stopSelf()
+        // Regra do projeto: o GPS so liga quando o usuario aperta play. Um
+        // Intent nulo chega aqui quando o Android reergue o service por conta
+        // propria (START_STICKY depois do processo morrer). Se nao existe fonte
+        // de localizacao registrada, ninguem apertou play nesta execucao: o
+        // certo e encerrar, em vez de deixar um service zumbi com notificacao
+        // de "Rastreando" e GPS ligado.
+        if (!TrackingState.isRunning || !hasLiveSource()) {
+          Log.w(TAG, "onStartCommand: reerguido sem play (fonte=$hasLiveSource()), encerrando")
+          releaseSources()
+          stopSelf()
+        }
       }
     }
     // START_STICKY permite que o Android reinicie o service se ele for morto
@@ -116,6 +128,17 @@ class TrackingService : Service() {
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  /** Ha alguma fonte de GPS com callback registrado neste processo? */
+  private fun hasLiveSource(): Boolean = fused != null || lm != null
+
+  /** Solta os callbacks de localizacao. Idempotente. */
+  private fun releaseSources() {
+    fused?.stop()
+    fused = null
+    lm?.stop()
+    lm = null
+  }
 
   private fun startTracking() {
     if (TrackingState.isRunning) return
@@ -190,10 +213,9 @@ class TrackingService : Service() {
       return
     }
 
-    fused?.stop()
-    fused = null
-    lm?.stop()
-    lm = null
+    // Solta o GPS antes de fechar o trecho: enquanto a fonte esta registrada,
+    // ela ainda pode empurrar um ultimo ponto para um trecho ja encerrado.
+    releaseSources()
 
     val tripId = TrackingState.tripId
     val distance = TrackingState.distanceMeters
