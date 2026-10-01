@@ -116,7 +116,7 @@ class TrackingService : Service() {
         // certo e encerrar, em vez de deixar um service zumbi com notificacao
         // de "Rastreando" e GPS ligado.
         if (!TrackingState.isRunning || !hasLiveSource()) {
-          Log.w(TAG, "onStartCommand: reerguido sem play (fonte=$hasLiveSource()), encerrando")
+          Log.w(TAG, "onStartCommand: reerguido sem play (fonte=${hasLiveSource()}), encerrando")
           releaseSources()
           stopSelf()
         }
