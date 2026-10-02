@@ -36,6 +36,12 @@ object TrackingState {
 
   @Volatile var rejectedPoints: Int = 0
 
+  /** Metros que entraram por linha reta em buraco de sinal: estimativa. */
+  @Volatile var estimatedMeters: Double = 0.0
+
+  /** Quantos buracos de sinal (> 20s sem fix) aconteceram. */
+  @Volatile var gapEvents: Int = 0
+
   @Volatile var source: String = "none"
 
   @Volatile var lastError: String? = null
@@ -48,6 +54,8 @@ object TrackingState {
     lastFlushedDistance = 0.0
     acceptedPoints = 0
     rejectedPoints = 0
+    estimatedMeters = 0.0
+    gapEvents = 0
     lastError = null
     isRunning = true
     return id
@@ -61,6 +69,8 @@ object TrackingState {
     lastFlushedDistance = 0.0
     acceptedPoints = 0
     rejectedPoints = 0
+    estimatedMeters = 0.0
+    gapEvents = 0
     source = "none"
   }
 
@@ -77,6 +87,8 @@ object TrackingState {
     "distanceMeters" to distanceMeters,
     "acceptedPoints" to acceptedPoints,
     "rejectedPoints" to rejectedPoints,
+    "estimatedMeters" to estimatedMeters,
+    "gapEvents" to gapEvents,
     "source" to source,
     "lastError" to lastError
   )

@@ -44,7 +44,8 @@ class LocationManagerSource(
           LocationEvent.Accepted(
             point = gp,
             distanceMeters = d.distanceMeters,
-            reason = d.reason
+            reason = d.reason,
+            estimated = d.estimated
           )
         )
       } else {
@@ -114,4 +115,10 @@ class LocationManagerSource(
     }
     filter.reset()
   }
+
+  override val estimatedMeters: Double
+    get() = filter.estimatedMeters
+
+  override val gapEvents: Int
+    get() = filter.gapEvents
 }

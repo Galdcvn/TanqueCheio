@@ -132,6 +132,21 @@ class TrackingService : Service() {
   /** Ha alguma fonte de GPS com callback registrado neste processo? */
   private fun hasLiveSource(): Boolean = fused != null || lm != null
 
+  /** A fonte ativa, qualquer que seja. */
+  private fun activeSource(): LocationSource? = fused ?: lm
+
+  /**
+   * Copia os contadores de qualidade de sinal do filtro para o estado.
+   *
+   * O filtro vive dentro da fonte, e a fonte e recriada a cada viagem. O
+   * estado e o que vai para o banco e para o JS, entao espelha aqui.
+   */
+  private fun syncSignalStats() {
+    val src = activeSource() ?: return
+    TrackingState.estimatedMeters = src.estimatedMeters
+    TrackingState.gapEvents = src.gapEvents
+  }
+
   /** Solta os callbacks de localizacao. Idempotente. */
   private fun releaseSources() {
     fused?.stop()
@@ -215,6 +230,10 @@ class TrackingService : Service() {
 
     // Solta o GPS antes de fechar o trecho: enquanto a fonte esta registrada,
     // ela ainda pode empurrar um ultimo ponto para um trecho ja encerrado.
+    // Precisa ser DEPOIS de ler os contadores de sinal, porque `stop()` zera o
+    // filtro.
+    val estimatedMeters = activeSource()?.estimatedMeters ?: TrackingState.estimatedMeters
+    val gapEvents = activeSource()?.gapEvents ?: TrackingState.gapEvents
     releaseSources()
 
     val tripId = TrackingState.tripId
@@ -228,8 +247,20 @@ class TrackingService : Service() {
       // do endTrip para que o proximo odometro nao subtraia um valor que ja
       // esta persistido.
       TrackingState.lastFlushedDistance = distance
-      store?.finishTrip(tripId, System.currentTimeMillis(), distance, accepted, rejected)
-      Log.i(TAG, "stopTracking: trecho $tripId gravado com ${distance}m")
+      store?.finishTrip(
+        tripId,
+        System.currentTimeMillis(),
+        distance,
+        accepted,
+        rejected,
+        estimatedMeters,
+        gapEvents
+      )
+      Log.i(
+        TAG,
+        "stopTracking: trecho $tripId gravado com ${distance}m " +
+          "($estimatedMeters de estimativa, $gapEvents buracos de sinal)"
+      )
     }
 
     TrackingState.endTrip()
@@ -265,11 +296,14 @@ class TrackingService : Service() {
           // para nao virar uma escrita por segundo.
           if (pendingPoints >= 5) {
             pendingPoints = 0
+            syncSignalStats()
             store?.updateTripProgress(
               tripId,
               TrackingState.distanceMeters,
               TrackingState.acceptedPoints,
-              TrackingState.rejectedPoints
+              TrackingState.rejectedPoints,
+              TrackingState.estimatedMeters,
+              TrackingState.gapEvents
             )
             TrackingState.lastFlushedDistance = TrackingState.distanceMeters
           }

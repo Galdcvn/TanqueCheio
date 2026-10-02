@@ -5,8 +5,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Metros por grau de latitude (aproximado). */
-private const val M_PER_DEG_LAT = 110_574.0
+/**
+ * Metros por grau de latitude.
+ *
+ * Derivado do mesmo raio que o `GeoMath` usa, para o helper montar coordenadas
+ * que somem EXATAMENTE a distancia esperada. Com a aproximacao usual
+ * (110.574) o haversine devolvia 0,5% a mais e os testes mediam o erro do
+ * helper, nao o do filtro.
+ */
+private const val M_PER_DEG_LAT = Math.PI / 180.0 * 6_371_008.8
 
 // `metersNorth` e `Number` para os testes poderem escrever `pt(0, 0)` e
 // `pt(45, 3_000)` sem espalhar `.toDouble()`: Kotlin nao converte Int para
@@ -99,14 +106,67 @@ class PointFilterTest {
   }
 
   @Test
-  fun `perda de sinal longa vira nova ancora com distancia zero`() {
+  fun `buraco de sinal credita a linha reta em vez de zero`() {
     val f = PointFilter()
     f.offer(pt(0, 0, speed = 10.0))
-    // 2 minutos depois (tunel): nao pode somar os ~1200 m do "buraco".
+    // Tunel de 2 min. Os ~1200 m do "buraco" sao reais: 10 m/s e velocidade de
+    // moto. Antes credito zero, e isso custou 1,6 km numa viagem real de 3,5 km.
     val d = f.offer(pt(1_200, 120_000, speed = 10.0))
     assertTrue(d.reason, d.accepted)
-    assertEquals("gap-anchor", d.reason)
+    assertEquals("gap-credited", d.reason)
+    assertTrue("credito de buraco tem de ser marcado como estimativa", d.estimated)
+    assertEquals(1_200.0, d.distanceMeters, 3.0)
+  }
+
+  @Test
+  fun `buraco de sinal com velocidade implausivel nao credita nada`() {
+    val f = PointFilter()
+    f.offer(pt(0, 0, speed = 10.0))
+    // 20 km em 60 s = 333 m/s. Isso nao e deslocamento, e fix pulado de pradiao.
+    val d = f.offer(pt(20_000, 60_000, speed = 10.0))
+    assertTrue(d.reason, d.accepted)
+    assertEquals("gap-too-fast", d.reason)
+    assertFalse(d.estimated)
     assertEquals(0.0, d.distanceMeters, 0.0001)
+    assertEquals(20_000.0, f.droppedMeters, 50.0)
+  }
+
+  @Test
+  fun `regressao da medicao real - tunel de 172s a 30 km por hora`() {
+    // Trecho exato da primeira viagem real: 1.432 m Percorridos em 172 s sem
+    // nenhum fix (8,3 m/s). O app antigo descartava os 1,4 km e o odometro
+    // fechava 1.285 m quando o Maps media 3.540 m.
+    val f = PointFilter()
+    f.offer(pt(0, 0, speed = 8.0))
+    val d = f.offer(pt(1_432, 172_000, speed = 8.0))
+    assertTrue(d.reason, d.accepted)
+    assertEquals(1_432.0, d.distanceMeters, 5.0)
+    assertEquals(1, f.gapEvents)
+    assertEquals(1_432.0, f.estimatedMeters, 5.0)
+  }
+
+  @Test
+  fun `intervalo longo com velocidade desconhecida nao vira salto`() {
+    // `hasSpeed()` do Play Services e intermitente: 18 dos 34 pontos da primeira
+    // viagem vieram sem speed. Sem o piso de velocidade na tolerancia, dois
+    // pontos sem speed deixavam a tolerancia travada em 55 m nao importando o
+    // tempo, e 62% dos pontos eram descartados como "jump".
+    val f = PointFilter()
+    f.offer(pt(0, 0))          // speed desconhecida
+    val d = f.offer(pt(120, 15_000)) // 120 m em 15 s = 8 m/s, plausivel
+    assertTrue(d.reason, d.accepted)
+    assertEquals("ok", d.reason)
+    assertEquals(120.0, d.distanceMeters, 2.0)
+  }
+
+  @Test
+  fun `contadores de qualidade de sinal acompanham a viagem`() {
+    val f = PointFilter()
+    f.offer(pt(0, 0, speed = 8.0))
+    f.offer(pt(1_000, 172_000, speed = 8.0)) // buraco creditado
+    assertEquals(1, f.gapEvents)
+    assertEquals(1_000.0, f.estimatedMeters, 3.0)
+    assertEquals(0.0, f.droppedMeters, 0.0001)
   }
 
   @Test
@@ -136,6 +196,25 @@ class PointFilterTest {
     val d = f.offer(pt(90, 6_000, speed = 15.0))
     assertEquals("first-point", d.reason)
     assertEquals(0.0, d.distanceMeters, 0.0001)
+  }
+
+  @Test
+  fun `reset zera os contadores de buraco da viagem anterior`() {
+    val f = PointFilter()
+    f.offer(pt(0, 0, speed = -1.0))
+    // 60 s sem fix a 1.000 m de distancia: buraco de 16,7 m/s, abaixo do
+    // teto de 35 m/s, entao credita.
+    val gap = f.offer(pt(1_000, 60_000, speed = -1.0))
+    assertTrue(gap.reason, gap.estimated)
+    assertEquals(1, f.gapEvents)
+    assertTrue(f.estimatedMeters > 900.0)
+
+    // Sem zerar, a viagem seguinte nasceria ja "suja" com o diagnostico
+    // anterior e a tela mostraria um aviso que nao pertence a ela.
+    f.reset()
+    assertEquals(0, f.gapEvents)
+    assertEquals(0.0, f.estimatedMeters, 0.0001)
+    assertEquals(0.0, f.droppedMeters, 0.0001)
   }
 
   @Test

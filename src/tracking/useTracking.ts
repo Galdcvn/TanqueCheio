@@ -31,6 +31,8 @@ const INITIAL: TrackingStatus = {
   distanceMeters: 0,
   acceptedPoints: 0,
   rejectedPoints: 0,
+  estimatedMeters: 0,
+  gapEvents: 0,
   source: 'none',
   lastError: null,
 };

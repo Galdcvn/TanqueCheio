@@ -19,7 +19,7 @@ private const val TAG = "TanqueTracking"
  */
 object TrackingStore {
   const val DB_NAME = "tanque.db"
-  const val DB_VERSION = 3
+  const val DB_VERSION = 4
 
   @Volatile
   private var helper: TankDbHelper? = null
@@ -65,6 +65,8 @@ class TankDbHelper(context: Context) :
         accepted_points INTEGER NOT NULL DEFAULT 0,
         rejected_points INTEGER NOT NULL DEFAULT 0,
         source TEXT,
+        estimated_meters REAL NOT NULL DEFAULT 0,
+        gap_events INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER,
         synced INTEGER NOT NULL DEFAULT 0
@@ -171,6 +173,15 @@ class TankDbHelper(context: Context) :
         """.trimIndent()
       )
     }
+
+    // v3 -> v4: quanto da viagem foi estimativa por buraco de sinal, e quantos
+    // buracos foram. Sem isso a tela nao conseguia avisar "esta viagem mediu
+    // 1,4 km no escuro" — o erro era invisivel e o usuario so percebia comparando
+    // com o Maps depois.
+    if (oldVersion < 4) {
+      db.execSQL("ALTER TABLE trips ADD COLUMN estimated_meters REAL NOT NULL DEFAULT 0")
+      db.execSQL("ALTER TABLE trips ADD COLUMN gap_events INTEGER NOT NULL DEFAULT 0")
+    }
   }
 
   fun createTrip(id: String, startedAt: Long, source: String) {
@@ -204,12 +215,16 @@ class TankDbHelper(context: Context) :
     tripId: String,
     distanceMeters: Double,
     accepted: Int,
-    rejected: Int
+    rejected: Int,
+    estimatedMeters: Double,
+    gapEvents: Int
   ) {
     val cv = ContentValues().apply {
       put("distance_meters", distanceMeters)
       put("accepted_points", accepted)
       put("rejected_points", rejected)
+      put("estimated_meters", estimatedMeters)
+      put("gap_events", gapEvents)
       put("updated_at", System.currentTimeMillis())
     }
     writableDatabase.update("trips", cv, "id = ?", arrayOf(tripId))
@@ -220,13 +235,17 @@ class TankDbHelper(context: Context) :
     endedAt: Long,
     distanceMeters: Double,
     accepted: Int,
-    rejected: Int
+    rejected: Int,
+    estimatedMeters: Double,
+    gapEvents: Int
   ) {
     val cv = ContentValues().apply {
       put("ended_at", endedAt)
       put("distance_meters", distanceMeters)
       put("accepted_points", accepted)
       put("rejected_points", rejected)
+      put("estimated_meters", estimatedMeters)
+      put("gap_events", gapEvents)
       put("updated_at", System.currentTimeMillis())
     }
     writableDatabase.update("trips", cv, "id = ?", arrayOf(tripId))
@@ -253,7 +272,7 @@ class TankDbHelper(context: Context) :
     readableDatabase.rawQuery(
       """
       SELECT id, started_at, ended_at, distance_meters, accepted_points,
-             rejected_points, source
+             rejected_points, source, estimated_meters, gap_events
       FROM trips
       WHERE deleted_at IS NULL
       ORDER BY started_at DESC
@@ -270,7 +289,9 @@ class TankDbHelper(context: Context) :
             "distanceMeters" to c.getDouble(3),
             "acceptedPoints" to c.getInt(4),
             "rejectedPoints" to c.getInt(5),
-            "source" to c.getString(6)
+            "source" to c.getString(6),
+            "estimatedMeters" to c.getDouble(7),
+            "gapEvents" to c.getInt(8)
           )
         )
       }

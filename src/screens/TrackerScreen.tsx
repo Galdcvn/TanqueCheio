@@ -19,6 +19,7 @@ import {
   requestNotifications,
 } from '../permissions';
 import type { PermissionStep } from '../permissions';
+import { fmtKm } from '../fuel/format';
 import { useTracking } from '../tracking/useTracking';
 import { color, radius, spacing } from '../theme';
 import { Icon } from '../components/Icon';
@@ -147,6 +148,29 @@ export default function TrackerScreen() {
           {' • '}
           {status.acceptedPoints} aceitos / {status.rejectedPoints} descartados
         </Text>
+
+        {/*
+          Qualidade do sinal. Sem isto o erro era invisível: uma viagem fechava
+          em 1,3 km e só aparecia que faltava 2,2 km quando o usuário comparava
+          com o Maps depois. Aqui se vê que parte da distancia veio por linha
+          reta dentro de um buraco de sinal.
+        */}
+        {status.gapEvents > 0 ? (
+          <View style={styles.signalWarn}>
+            <Text style={styles.signalWarnTitle}>
+              Sinal instavel: {status.gapEvents}{' '}
+              {status.gapEvents === 1 ? 'buraco' : 'buracos'} de sinal
+            </Text>
+            <Text style={styles.signalWarnText}>
+              {fmtKm(status.estimatedMeters / 1000)} do total entraram por linha reta
+              {status.distanceMeters > 0
+                ? ` (${Math.round((status.estimatedMeters / status.distanceMeters) * 100)}%)`
+                : ''}
+              . E uma estimativa: nunca passa do real, mas ignora as curvas.
+            </Text>
+          </View>
+        ) : null}
+
         {status.tripId ? (
           <Text style={styles.muted}>trecho {status.tripId.slice(0, 8)}</Text>
         ) : null}
@@ -312,6 +336,16 @@ const styles = StyleSheet.create({
   muted: { color: color.textMuted, fontSize: 12 },
   errorCard: { backgroundColor: color.surfaceBad, borderWidth: 1, borderColor: color.bad },
   errorText: { color: color.bad, fontSize: 13 },
+  signalWarn: {
+    backgroundColor: color.surfaceWarn,
+    borderWidth: 1,
+    borderColor: color.warn,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 2,
+  },
+  signalWarnTitle: { color: color.warn, fontSize: 13, fontWeight: '700' },
+  signalWarnText: { color: color.textBody, fontSize: 12 },
   recordWrap: { alignItems: 'center', gap: spacing.md },
   record: {
     width: 96,

@@ -11,6 +11,14 @@ export type TrackingStatus = {
   distanceMeters: number;
   acceptedPoints: number;
   rejectedPoints: number;
+  /**
+   * Metros que entraram por linha reta em buraco de sinal (túnel, prédio).
+   * São estimados, não medidos: a reta é o mínimo do caminho real, então
+   * nunca superestima, mas também ignora as curvas.
+   */
+  estimatedMeters: number;
+  /** Quantos buracos de sinal (> 20s sem fix) já aconteceram. */
+  gapEvents: number;
   source: LocationSourceKind;
   /** Último erro fatal (permissão negada, GPS indisponível...). null se tudo certo. */
   lastError: string | null;
@@ -28,6 +36,10 @@ export type TripSummary = {
   acceptedPoints: number;
   rejectedPoints: number;
   source: LocationSourceKind | null;
+  /** Ver `TrackingStatus.estimatedMeters`. */
+  estimatedMeters: number;
+  /** Ver `TrackingStatus.gapEvents`. */
+  gapEvents: number;
 };
 
 export type TrackingStats = {

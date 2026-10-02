@@ -6,7 +6,9 @@ sealed interface LocationEvent {
   data class Accepted(
     val point: GeoPoint,
     val distanceMeters: Double,
-    val reason: String
+    val reason: String,
+    /** [distanceMeters] veio de buraco de sinal: e estimativa, nao medicao. */
+    val estimated: Boolean = false
   ) : LocationEvent
 
   /** Ponto descartado pelo filtro (ruido). [reason] explica o motivo. */
@@ -23,4 +25,10 @@ sealed interface LocationEvent {
 interface LocationSource {
   fun start()
   fun stop()
+
+  /** Metros ja creditados por linha reta em buraco de sinal. */
+  val estimatedMeters: Double
+
+  /** Quantos buracos de sinal (> 20s sem fix) ja aconteceram. */
+  val gapEvents: Int
 }

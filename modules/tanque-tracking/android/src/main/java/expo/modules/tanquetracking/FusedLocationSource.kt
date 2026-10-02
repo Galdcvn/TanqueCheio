@@ -53,7 +53,8 @@ class FusedLocationSource(
             LocationEvent.Accepted(
               point = gp,
               distanceMeters = d.distanceMeters,
-              reason = d.reason
+              reason = d.reason,
+              estimated = d.estimated
             )
           )
         } else {
@@ -69,10 +70,15 @@ class FusedLocationSource(
       return
     }
 
+    // `setMaxUpdateDelayMillis(0)` desliga o agrupamento em lotes. Estava em
+    // 5000ms, e na medicao real a primeira viagem teve intervalo mediano de
+    // 6,9s contra os 2s pedidos — o provider estava entregando em pacotes.
+    // Isso nao era a causa do erro de distancia (o filtro era), mas alonga o
+    // intervalo e piora a corda-vs-curva.
     val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
-      .setMinUpdateIntervalMillis(2000L)
+      .setMinUpdateIntervalMillis(1000L)
       .setWaitForAccurateLocation(false)
-      .setMaxUpdateDelayMillis(5000L)
+      .setMaxUpdateDelayMillis(0L)
       .build()
 
     fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
@@ -88,6 +94,12 @@ class FusedLocationSource(
     }
     filter.reset()
   }
+
+  override val estimatedMeters: Double
+    get() = filter.estimatedMeters
+
+  override val gapEvents: Int
+    get() = filter.gapEvents
 
   private fun hasFineLocation(): Boolean =
     ContextCompat.checkSelfPermission(

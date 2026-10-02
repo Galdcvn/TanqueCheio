@@ -87,6 +87,21 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
               {' • '}
               {t.acceptedPoints}aceitos/{t.rejectedPoints}rejeitados
             </Text>
+            {/*
+              Quanto da viagem foi medido e quanto entrou por linha reta dentro
+              de um buraco de sinal. Sem isto nao dava para saber por que uma
+              viagem de 3,5 km tinha fechado em 1,3 km: so comparando com o Maps
+              depois, e o app parecia certo ate la.
+            */}
+            {t.gapEvents > 0 ? (
+              <Text style={styles.rowWarn}>
+                {t.gapEvents} {t.gapEvents === 1 ? 'buraco' : 'buracos'} de sinal •{' '}
+                {(t.estimatedMeters / 1000).toFixed(1).replace('.', ',')} km
+                {t.distanceMeters > 0
+                  ? ` (${Math.round((t.estimatedMeters / t.distanceMeters) * 100)}%) estimados`
+                  : ' estimados'}
+              </Text>
+            ) : null}
           </View>
         ))
       )}
@@ -112,4 +127,5 @@ const styles = StyleSheet.create({
   },
   rowMain: { color: color.text, fontSize: 15, fontWeight: '600' },
   rowSub: { color: color.textMuted, fontSize: 12 },
+  rowWarn: { color: color.warn, fontSize: 12 },
 });
