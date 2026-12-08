@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
+import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
 import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
@@ -42,6 +43,68 @@ export default function Dashboard() {
     String(settings.reserveThresholdLiters).replace('.', ',')
   );
   const [sheet, setSheet] = useState<SheetKind | null>(null);
+  const [overlayPerm, setOverlayPerm] = useState<boolean>(() => {
+    try {
+      return TanqueTracking.hasOverlayPermission();
+    } catch {
+      return false;
+    }
+  });
+  const [overlayBusy, setOverlayBusy] = useState(false);
+
+  useEffect(() => {
+    try {
+      setOverlayPerm(TanqueTracking.hasOverlayPermission());
+    } catch {
+      setOverlayPerm(false);
+    }
+  }, []);
+
+  const refreshOverlayPerm = () => {
+    try {
+      setOverlayPerm(TanqueTracking.hasOverlayPermission());
+    } catch {
+      setOverlayPerm(false);
+    }
+  };
+
+  const requestOverlayPerm = async () => {
+    setOverlayBusy(true);
+    try {
+      await TanqueTracking.requestOverlayPermission();
+      setNotice('Conceda "Sobrepor a outros apps" nas configurações e volte para o app.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Não foi possível abrir as configurações de overlay.');
+    } finally {
+      setOverlayBusy(false);
+    }
+  };
+
+  const startOverlay = async () => {
+    setOverlayBusy(true);
+    try {
+      await TanqueTracking.startOverlay();
+      refreshOverlayPerm();
+      setNotice('Overlay iniciado.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Não foi possível iniciar o overlay.');
+      refreshOverlayPerm();
+    } finally {
+      setOverlayBusy(false);
+    }
+  };
+
+  const stopOverlay = async () => {
+    setOverlayBusy(true);
+    try {
+      await TanqueTracking.stopOverlay();
+      setNotice('Overlay parado.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Não foi possível parar o overlay.');
+    } finally {
+      setOverlayBusy(false);
+    }
+  };
 
   const submitRefuel = () => {
     const v = parseDecimal(liters);
@@ -186,6 +249,21 @@ export default function Dashboard() {
           compact
           onPress={() => router.push('/historico')}
         />
+      </Card>
+
+      <Card title="Overlay (flutuante)">
+        <Text style={styles.hint}>
+          Mostra combustível em cima de outros apps e permite ligar/parar o rastreamento.
+        </Text>
+        <Text style={styles.lineLabel}>Permissão: {overlayPerm ? 'concedida' : 'não concedida'}</Text>
+        <View style={styles.row}>
+          <Button label="Atualizar status" onPress={refreshOverlayPerm} variant="ghost" compact disabled={overlayBusy} />
+          <Button label="Pedir permissão" onPress={() => void requestOverlayPerm()} variant="ghost" compact disabled={overlayBusy} />
+        </View>
+        <View style={styles.row}>
+          <Button label="Iniciar overlay" onPress={() => void startOverlay()} compact disabled={overlayBusy || !overlayPerm} />
+          <Button label="Parar overlay" onPress={() => void stopOverlay()} variant="ghost" compact disabled={overlayBusy} />
+        </View>
       </Card>
 
       <View style={styles.secondary}>

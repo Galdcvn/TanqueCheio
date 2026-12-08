@@ -13,7 +13,8 @@
     "build:kotlin": "node scripts/gradle.mjs :TanqueTracking:compileDebugKotlin :TanqueTracking:compileDebugUnitTestKotlin",
     "build:apk:debug": "node scripts/gradle.mjs :app:assembleDebug",
     "test:kotlin": "node scripts/test-kotlin.mjs",
-    "check": "npm run typecheck && npm run test"
+    "check": "npm run typecheck && npm run test",
+    "lint": "expo lint"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",
@@ -34,10 +35,13 @@
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",
-    "react-native-web": "^0.21.0"
+    "react-native-web": "^0.21.0",
+    "react-native-webview": "^14.0.1"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~10.0.0",
     "typescript": "~5.9.2",
     "vitest": "^5.0.3"
   },

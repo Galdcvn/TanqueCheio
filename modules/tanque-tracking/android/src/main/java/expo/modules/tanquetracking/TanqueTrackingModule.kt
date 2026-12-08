@@ -3,7 +3,9 @@ package expo.modules.tanquetracking
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.modules.Module
@@ -84,6 +86,10 @@ class TanqueTrackingModule : Module() {
       appContext.reactContext?.let { TrackingStore.get(it).listTrips(limit) } ?: emptyList<Any>()
     }
 
+    AsyncFunction("getTripPoints") { tripId: String ->
+      appContext.reactContext?.let { TrackingStore.get(it).getTripPoints(tripId) } ?: emptyList<Any>()
+    }
+
     AsyncFunction("getStats") {
       val ctx = appContext.reactContext
       if (ctx == null) {
@@ -96,6 +102,20 @@ class TanqueTrackingModule : Module() {
           "manualDistanceMeters" to db.manualDistanceMeters(),
           "pointsStored" to db.pointsCount()
         )
+      }
+    }
+
+    AsyncFunction("getFuelStatus") {
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        mapOf("litersRemaining" to 0.0, "kmEstimated" to 0.0)
+      } else {
+        val db = TrackingStore.get(ctx)
+        val snapshot = FuelSnapshot.read(db)
+        val odo = db.odometerMeters()
+        val liters = snapshot.litersRemaining(odo)
+        val kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
+        mapOf("litersRemaining" to liters, "kmEstimated" to kmEst)
       }
     }
 
@@ -273,6 +293,44 @@ class TanqueTrackingModule : Module() {
         else -> throw IllegalArgumentException("table invalida: $table")
       }
       TrackingStore.get(ctx).markTableSynced(safeTable)
+    }
+
+    Function("hasOverlayPermission") {
+      val ctx = appContext.reactContext ?: return@Function false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        Settings.canDrawOverlays(ctx)
+      } else {
+        true
+      }
+    }
+
+    AsyncFunction("requestOverlayPermission") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val intent = Intent(
+          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+          Uri.parse("package:" + ctx.packageName)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+      }
+      null
+    }
+
+    AsyncFunction("startOverlay") {
+      val ctx = appContext.reactContext ?: throw IllegalStateException("Contexto React indisponivel")
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+        throw IllegalStateException("Permissao de overlay nao concedida")
+      }
+      val intent = Intent(ctx, OverlayService::class.java)
+      ContextCompat.startForegroundService(ctx, intent)
+      null
+    }
+
+    AsyncFunction("stopOverlay") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      val intent = Intent(ctx, OverlayService::class.java)
+      ctx.stopService(intent)
+      null
     }
   }
 

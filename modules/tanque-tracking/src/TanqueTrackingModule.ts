@@ -3,6 +3,7 @@ import { NativeModule, requireNativeModule } from 'expo';
 import type {
   AdjustmentRow,
   DeletableTable,
+  FuelStatus,
   ManualDistanceRow,
   RefuelRow,
   TanqueTrackingModuleEvents,
@@ -17,7 +18,9 @@ declare class TanqueTrackingNativeModule extends NativeModule<TanqueTrackingModu
   isRunning(): boolean;
   getStatus(): Promise<TrackingStatus>;
   getTrips(limit: number): Promise<TripSummary[]>;
+  getTripPoints(tripId: string): Promise<import('./TanqueTracking.types').TripPoint[]>;
   getStats(): Promise<TrackingStats>;
+  getFuelStatus(): Promise<FuelStatus>;
 
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
@@ -49,6 +52,11 @@ declare class TanqueTrackingNativeModule extends NativeModule<TanqueTrackingModu
 
   getPendingSyncCount(): Promise<number>;
   markSynced(table: string): Promise<void>;
+
+  hasOverlayPermission(): boolean;
+  requestOverlayPermission(): Promise<void>;
+  startOverlay(): Promise<void>;
+  stopOverlay(): Promise<void>;
 }
 
 export default requireNativeModule<TanqueTrackingNativeModule>('TanqueTracking');

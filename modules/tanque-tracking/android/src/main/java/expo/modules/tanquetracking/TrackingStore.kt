@@ -299,6 +299,32 @@ class TankDbHelper(context: Context) :
     return out
   }
 
+  fun getTripPoints(tripId: String): List<Map<String, Any?>> {
+    val out = mutableListOf<Map<String, Any?>>()
+    readableDatabase.rawQuery(
+      """
+      SELECT lat, lon, timestamp, accuracy, speed
+      FROM gps_points
+      WHERE trip_id = ?
+      ORDER BY timestamp ASC
+      """.trimIndent(),
+      arrayOf(tripId)
+    ).use { c ->
+      while (c.moveToNext()) {
+        out.add(
+          mapOf(
+            "lat" to c.getDouble(0),
+            "lon" to c.getDouble(1),
+            "timestamp" to c.getLong(2),
+            "accuracy" to if (c.isNull(3)) null else c.getDouble(3),
+            "speed" to if (c.isNull(4)) null else c.getDouble(4)
+          )
+        )
+      }
+    }
+    return out
+  }
+
   /**
    * Odometro do app: distancia medida pelo GPS + distancias informadas a mao.
    *

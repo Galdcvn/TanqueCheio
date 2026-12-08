@@ -148,6 +148,9 @@ function TripsList() {
           <Text style={styles.dim}>
             {formatDateTime(t.startedAt)} · {t.source === 'fused' ? 'GPS' : 'LocationManager'}
           </Text>
+          <Text style={styles.dim}>
+            {t.acceptedPoints} aceitos / {t.rejectedPoints} rejeitados
+          </Text>
         </Card>
       ))}
     </>

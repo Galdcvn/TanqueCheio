@@ -14,7 +14,7 @@ data class GeoPoint(
 
 /** Limiares do filtro. Ficam num objeto proprio para virem de `settings` no futuro. */
 data class FilterThresholds(
-  val maxAccuracyMeters: Double = 25.0,
+  val maxAccuracyMeters: Double = 20.0,
   val minSpeedMps: Double = 1.0,
   /**
    * A partir de tanto tempo sem fix, o intervalo deixa de ser "passo a passo" e
@@ -27,7 +27,7 @@ data class FilterThresholds(
   val maxGapSeconds: Double = 20.0,
   val jumpBaseMeters: Double = 30.0,
   val jumpSpeedFactor: Double = 1.5,
-  val jumpSlackMeters: Double = 25.0,
+  val jumpSlackMeters: Double = 15.0,
   /**
    * Piso da velocidade usada para dimensionar a tolerancia de salto.
    *
@@ -42,7 +42,7 @@ data class FilterThresholds(
    * ser creditada. 35 m/s = 126 km/h. Acima disso nao e deslocamento, e um fix
    * pulado para outro pradiao.
    */
-  val gapMaxSpeedMps: Double = 35.0,
+  val gapMaxSpeedMps: Double = 30.0,
   val consecutiveJumpsToRecover: Int = 3
 )
 

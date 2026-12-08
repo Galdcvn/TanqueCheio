@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
 import { parseDecimal } from '../fuel/format';
 import { color, spacing } from '../theme';
@@ -18,6 +19,18 @@ export default function Calibrate() {
   const { state, dashboard, addRefuel, settings, setConsumptionOverride } = useFuel();
   const [liters, setLiters] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [calibFactor, setCalibFactor] = useState('1,0');
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const v = await TanqueTracking.getSetting('gps_calibration_factor');
+        if (v) setCalibFactor(v.replace('.', ','));
+      } catch {
+        // ignore
+      }
+    })();
+  }, []);
 
   const km = dashboard.distanceSinceReferenceKm;
   const lastCalib = state.calibrated[0] ?? null;
@@ -32,8 +45,6 @@ export default function Calibrate() {
     setError(null);
     setLiters('');
     void addRefuel(v, true).then(() => {
-      // Registrar um tanque cheio muda o painel inteiro; voltar para ele faz
-      // sentido porque e la que o novo consumo aparece.
       router.replace('/');
     });
   };
@@ -69,6 +80,34 @@ export default function Calibrate() {
           O app só aceita trechos de pelo menos {settings.minCalibrationDistanceKm} km para
           calibrar, e usa a média dos últimos {settings.calibrationWindow} trechos.
         </Text>
+      </Card>
+
+      <Card title="Fator de calibração do GPS">
+        <Text style={styles.text}>
+          Se o GPS marca sempre mais (ou menos) que o odômetro real, ajuste o fator. Ex.: se marca 10% a mais, use 0,90.
+        </Text>
+        <View style={styles.row}>
+          <View style={styles.field}>
+            <TextField
+              value={calibFactor}
+              onChangeText={setCalibFactor}
+              align="right"
+              accessibilityLabel="Fator de calibração GPS"
+            />
+          </View>
+          <Button
+            label="Salvar fator"
+            onPress={() => {
+              const n = parseDecimal(calibFactor);
+              if (n > 0 && Number.isFinite(n)) {
+                void TanqueTracking.setSetting('gps_calibration_factor', String(n));
+              }
+            }}
+            variant="ghost"
+            compact
+          />
+        </View>
+        <Text style={styles.hint}>Valor padrão 1,00 (sem ajuste). Aplicado a novos trechos gravados.</Text>
       </Card>
 
       <Card title="Usar um consumo fixo">

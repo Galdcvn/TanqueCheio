@@ -1,6 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import type { TrackingStats, TripSummary } from '../../modules/tanque-tracking';
@@ -24,6 +24,7 @@ export type TripsProps = {
 };
 
 export default function Trips({ reloadToken }: TripsProps = {}) {
+  const router = useRouter();
   const [trips, setTrips] = useState<TripSummary[]>([]);
   const [stats, setStats] = useState<TrackingStats | null>(null);
 
@@ -36,8 +37,6 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
     setStats(s);
   }, []);
 
-  // Ao abrir a aba, ou ao voltar de outro ponto do app, o trecho provavelmente
-  // mudou: a leitura do banco acontece na entrada, nao so no primeiro mount.
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -77,7 +76,7 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
         <Text style={styles.muted}>Nenhum trecho ainda. Inicie o rastreamento.</Text>
       ) : (
         trips.map((t) => (
-          <View key={t.id} style={styles.row}>
+          <Pressable key={t.id} style={styles.row} onPress={() => router.push(`/trip/${t.id}`)}>
             <Text style={styles.rowMain}>
               {(t.distanceMeters / 1000).toFixed(2).replace('.', ',')} km
             </Text>
@@ -87,12 +86,6 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
               {' • '}
               {t.acceptedPoints}aceitos/{t.rejectedPoints}rejeitados
             </Text>
-            {/*
-              Quanto da viagem foi medido e quanto entrou por linha reta dentro
-              de um buraco de sinal. Sem isto nao dava para saber por que uma
-              viagem de 3,5 km tinha fechado em 1,3 km: so comparando com o Maps
-              depois, e o app parecia certo ate la.
-            */}
             {t.gapEvents > 0 ? (
               <Text style={styles.rowWarn}>
                 {t.gapEvents} {t.gapEvents === 1 ? 'buraco' : 'buracos'} de sinal •{' '}
@@ -102,7 +95,7 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
                   : ' estimados'}
               </Text>
             ) : null}
-          </View>
+          </Pressable>
         ))
       )}
     </View>

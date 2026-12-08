@@ -52,6 +52,14 @@ export type TrackingStats = {
   pointsStored: number;
 };
 
+export type TripPoint = {
+  lat: number;
+  lon: number;
+  timestamp: number;
+  accuracy: number | null;
+  speed: number | null;
+};
+
 export type ManualDistanceRow = {
   id: string;
   createdAt: number;
@@ -79,3 +87,8 @@ export type AdjustmentRow = {
  * coluna deleted_at nao existe nela.
  */
 export type DeletableTable = 'trips' | 'refuels' | 'tank_adjustments' | 'manual_distances';
+
+export type FuelStatus = {
+  litersRemaining: number;
+  kmEstimated: number;
+};

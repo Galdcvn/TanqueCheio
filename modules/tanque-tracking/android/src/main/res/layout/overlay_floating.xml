@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/overlay_root"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="10dp"
+    android:background="#CC000000">
+
+    <TextView
+        android:id="@+id/overlay_fuel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="⛽ --"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
+
+    <Button
+        android:id="@+id/overlay_btn_toggle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Iniciar"
+        android:textSize="12sp"
+        android:layout_marginTop="6dp" />
+</LinearLayout>

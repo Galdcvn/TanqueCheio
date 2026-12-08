@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import expo.modules.tanquetracking.widget.TrackingWidgetProvider
 
 private const val TAG = "TanqueTracking"
 private const val CHANNEL_ID = "tanque_tracking_channel"
@@ -74,6 +75,7 @@ class TrackingService : Service() {
   private var lm: LocationManagerSource? = null
   private var store: TankDbHelper? = null
   private var pendingPoints: Int = 0
+  private var calibrationFactor: Double = 1.0
 
   // Checagem periodica de reserva (RF6). Precisa rodar mesmo com o app fechado,
   // entao fica no service e nao em um intervalo do JavaScript.
@@ -143,7 +145,7 @@ class TrackingService : Service() {
    */
   private fun syncSignalStats() {
     val src = activeSource() ?: return
-    TrackingState.estimatedMeters = src.estimatedMeters
+    TrackingState.estimatedMeters = src.estimatedMeters * calibrationFactor
     TrackingState.gapEvents = src.gapEvents
   }
 
@@ -159,6 +161,9 @@ class TrackingService : Service() {
     if (TrackingState.isRunning) return
 
     val db = store ?: TrackingStore.get(this).also { store = it }
+    // Fator de calibracao do GPS (1.0 = sem ajuste)
+    calibrationFactor = db.getSetting("gps_calibration_factor")?.toDoubleOrNull()
+      ?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
     // Recupera trechos que ficaram abertos quando o processo morreu.
     val orphans = db.closeOrphanTrips()
     if (orphans > 0) Log.i(TAG, "startTracking: fechou $orphans trecho(s) orfao(s)")
@@ -189,6 +194,7 @@ class TrackingService : Service() {
     pendingPoints = 0
     db.createTrip(tripId, TrackingState.startedAt, sourceKind)
     TrackingBus.emitStatus()
+    TrackingWidgetProvider.updateAllWidgets(this)
 
     when (sourceKind) {
       "fused" -> {
@@ -232,7 +238,7 @@ class TrackingService : Service() {
     // ela ainda pode empurrar um ultimo ponto para um trecho ja encerrado.
     // Precisa ser DEPOIS de ler os contadores de sinal, porque `stop()` zera o
     // filtro.
-    val estimatedMeters = activeSource()?.estimatedMeters ?: TrackingState.estimatedMeters
+    val estimatedMeters = (activeSource()?.estimatedMeters ?: TrackingState.estimatedMeters) * calibrationFactor
     val gapEvents = activeSource()?.gapEvents ?: TrackingState.gapEvents
     releaseSources()
 
@@ -265,6 +271,7 @@ class TrackingService : Service() {
 
     TrackingState.endTrip()
     TrackingBus.emitStatus()
+    TrackingWidgetProvider.updateAllWidgets(this)
 
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
@@ -277,12 +284,13 @@ class TrackingService : Service() {
         Log.w(TAG, "handleEvent: error $msg")
         TrackingState.lastError = msg
         TrackingBus.emitStatus()
+        TrackingWidgetProvider.updateAllWidgets(this)
         // Nao encerramos o servico automaticamente por um erro pontual (tunel,
         // perda de sinal): o filtro ja lidou com isso.
       }
 
       is LocationEvent.Accepted -> {
-        TrackingState.distanceMeters += event.distanceMeters
+        TrackingState.distanceMeters += event.distanceMeters * calibrationFactor
         TrackingState.acceptedPoints += 1
         TrackingState.lastError = null
 
@@ -309,11 +317,13 @@ class TrackingService : Service() {
           }
         }
         TrackingBus.emitStatus()
+        TrackingWidgetProvider.updateAllWidgets(this)
       }
 
       is LocationEvent.Rejected -> {
         TrackingState.rejectedPoints += 1
         TrackingBus.emitStatus()
+        TrackingWidgetProvider.updateAllWidgets(this)
       }
     }
 
