@@ -7,17 +7,26 @@
     android:padding="10dp"
     android:background="#CC000000">
 
+    <ImageView
+        android:id="@+id/overlay_gauge"
+        android:layout_width="220dp"
+        android:layout_height="110dp"
+        android:scaleType="fitCenter"
+        android:contentDescription="Medidor de combustível" />
+
     <TextView
         android:id="@+id/overlay_fuel"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⛽ --"
+        android:text="--"
         android:textColor="#FFFFFF"
-        android:textSize="13sp" />
+        android:textSize="12sp"
+        android:gravity="center"
+        android:layout_marginTop="4dp" />
 
     <Button
         android:id="@+id/overlay_btn_toggle"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Iniciar"
         android:textSize="12sp"

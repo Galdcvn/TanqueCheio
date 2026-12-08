@@ -7,7 +7,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -19,8 +24,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 private const val OVERLAY_CHANNEL_ID = "overlay_channel"
 private const val OVERLAY_NOTIFICATION_ID = 2001
@@ -131,18 +140,88 @@ class OverlayService : Service() {
     windowManager = null
   }
 
+  private fun createGaugeBitmap(liters: Double, capacity: Double, reserve: Double): Bitmap {
+    val w = 440
+    val h = 220
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    canvas.drawColor(Color.TRANSPARENT)
+
+    val fraction = if (capacity > 0) (liters / capacity).coerceIn(0.0, 1.0) else 0.0
+    val isReserve = liters <= reserve
+    val isEmpty = liters <= 0.1
+
+    val cx = w / 2f
+    val cy = h * 0.85f
+    val radius = min(w / 2f, cy) - 30f
+    val stroke = 28f
+
+    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = stroke
+      color = Color.parseColor("#334155")
+      strokeCap = Paint.Cap.ROUND
+    }
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = stroke
+      strokeCap = Paint.Cap.ROUND
+      color = when {
+        isEmpty -> Color.parseColor("#ef4444")
+        isReserve -> Color.parseColor("#f59e0b")
+        else -> Color.parseColor("#22c55e")
+      }
+    }
+    val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 6f
+      strokeCap = Paint.Cap.ROUND
+      color = fillPaint.color
+    }
+    val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+      color = fillPaint.color
+    }
+
+    val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+    canvas.drawArc(rect, 180f, 180f, false, trackPaint)
+    val sweep = (fraction * 180.0).toFloat()
+    if (sweep > 0f) {
+      canvas.drawArc(rect, 180f, sweep, false, fillPaint)
+    }
+    val angleDeg = (180.0 - fraction * 180.0)
+    val angleRad = Math.toRadians(angleDeg)
+    val innerR = radius * 0.2f
+    val outerR = radius - stroke / 2f - 4f
+    val x1 = cx + (innerR * cos(angleRad)).toFloat()
+    val y1 = cy - (innerR * sin(angleRad)).toFloat()
+    val x2 = cx + (outerR * cos(angleRad)).toFloat()
+    val y2 = cy - (outerR * sin(angleRad)).toFloat()
+    canvas.drawLine(x1, y1, x2, y2, needlePaint)
+    canvas.drawCircle(cx, cy, 14f, centerPaint)
+    canvas.drawCircle(cx, cy, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.parseColor("#0b1120")
+      style = Paint.Style.FILL
+    })
+
+    return bmp
+  }
+
   private fun updateOverlayContent() {
-    val fuelText = try {
+    try {
       val db = TrackingStore.get(this)
       val snapshot = FuelSnapshot.read(db)
       val odo = db.odometerMeters()
       val liters = snapshot.litersRemaining(odo)
       val kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
-      String.format("⛽ %.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
+      val fuelText = String.format("%.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
+      overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+      overlayView?.findViewById<ImageView>(R.id.overlay_gauge)?.setImageBitmap(
+        createGaugeBitmap(liters, snapshot.capacityLiters, snapshot.reserveThresholdLiters)
+      )
     } catch (_: Exception) {
-      "⛽ --"
+      overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = "--"
     }
-    overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
     overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
       if (TrackingState.isRunning) "Parar" else "Iniciar"
   }
