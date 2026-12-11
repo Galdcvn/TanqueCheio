@@ -83,9 +83,11 @@ type Props = {
   dashboard: Dashboard;
   capacityLiters: number;
   reserveLiters: number;
+  /** Tamanho fixo (px). Quando omitido, calcula pela largura da tela. */
+  size?: number;
 };
 
-export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: Props) {
+export default function FuelGauge({ dashboard, capacityLiters, reserveLiters, size: sizeProp }: Props) {
   const { width } = useWindowDimensions();
 
   /**
@@ -93,7 +95,7 @@ export default function FuelGauge({ dashboard, capacityLiters, reserveLiters }: 
    * estreitas e deixava um circulo pequeno no meio de um tablet. Tudo aqui e
    * uma fracao de `BASE`, entao a escala muda sem alterar as proporcoes.
    */
-  const size = Math.min(MAX_SIZE, Math.max(MIN_SIZE, width - SIDE_PADDING));
+  const size = sizeProp ?? Math.min(MAX_SIZE, Math.max(MIN_SIZE, width - SIDE_PADDING));
   const k = size / BASE;
   const CX = size / 2;
   const CY = size / 2;

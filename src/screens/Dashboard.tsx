@@ -4,10 +4,11 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
-import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, fmtSpeedKmh, parseDecimal } from '../fuel/format';
+import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
 import { color, radius, spacing, touchTarget } from '../theme';
 import FuelGauge from '../components/FuelGauge';
+import SpeedGauge from '../components/SpeedGauge';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -151,11 +152,27 @@ export default function Dashboard() {
   return (
     <View style={styles.wrap}>
       <Card title="Painel">
-        <FuelGauge
-          dashboard={dashboard}
-          capacityLiters={settings.tankCapacityLiters}
-          reserveLiters={settings.reserveThresholdLiters}
-        />
+        {trackingStatus.isRunning ? (
+          <View style={styles.gaugeRow}>
+            <View style={styles.gaugeCell}>
+              <FuelGauge
+                dashboard={dashboard}
+                capacityLiters={settings.tankCapacityLiters}
+                reserveLiters={settings.reserveThresholdLiters}
+                size={150}
+              />
+            </View>
+            <View style={styles.gaugeCell}>
+              <SpeedGauge speedMps={trackingStatus.currentSpeedMps} size={150} />
+            </View>
+          </View>
+        ) : (
+          <FuelGauge
+            dashboard={dashboard}
+            capacityLiters={settings.tankCapacityLiters}
+            reserveLiters={settings.reserveThresholdLiters}
+          />
+        )}
 
         <View style={styles.bigRow}>
           <Metric
@@ -183,12 +200,6 @@ export default function Dashboard() {
           <Text style={styles.lineLabel}>Somente GPS</Text>
           <Text style={styles.lineValue}>{fmtOdometer(gpsOdometerMeters)}</Text>
         </View>
-        {trackingStatus.isRunning ? (
-          <View style={styles.line}>
-            <Text style={styles.lineLabel}>Velocidade agora</Text>
-            <Text style={styles.lineValue}>{fmtSpeedKmh(trackingStatus.currentSpeedMps)}</Text>
-          </View>
-        ) : null}
 
         {dashboard.isReserve ? <Banner tone="warn">Reserva: tá na hora de abastecer.</Banner> : null}
         {dashboard.isEmpty ? <Banner tone="bad">Tanque estimado vazio.</Banner> : null}
@@ -361,6 +372,8 @@ function Metric({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
+  gaugeRow: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start', gap: spacing.sm },
+  gaugeCell: { flex: 1, alignItems: 'center' },
   bigRow: { flexDirection: 'row', gap: spacing.md },
   metric: { flex: 1, gap: 2 },
   metricLabel: { color: color.textMuted, fontSize: 12 },

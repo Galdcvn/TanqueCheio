@@ -7,31 +7,59 @@
     android:padding="10dp"
     android:background="#CC000000">
 
-    <ImageView
-        android:id="@+id/overlay_gauge"
-        android:layout_width="220dp"
-        android:layout_height="110dp"
-        android:scaleType="fitCenter"
-        android:contentDescription="Medidor de combustível" />
-
-    <TextView
-        android:id="@+id/overlay_fuel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="--"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:gravity="center"
-        android:layout_marginTop="4dp" />
-
-    <TextView
-        android:id="@+id/overlay_speed"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="— km/h"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:layout_marginTop="2dp" />
+        android:orientation="horizontal"
+        android:gravity="center">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/overlay_gauge_fuel"
+                android:layout_width="110dp"
+                android:layout_height="70dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="Medidor de combustível" />
+
+            <TextView
+                android:id="@+id/overlay_fuel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⛽ --"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:gravity="center" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_marginStart="8dp">
+
+            <ImageView
+                android:id="@+id/overlay_gauge_speed"
+                android:layout_width="110dp"
+                android:layout_height="70dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="Velocímetro" />
+
+            <TextView
+                android:id="@+id/overlay_speed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 km/h"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:gravity="center" />
+        </LinearLayout>
+    </LinearLayout>
 
     <Button
         android:id="@+id/overlay_btn_toggle"
