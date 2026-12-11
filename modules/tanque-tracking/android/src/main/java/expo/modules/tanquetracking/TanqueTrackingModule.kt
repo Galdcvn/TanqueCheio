@@ -127,18 +127,19 @@ class TanqueTrackingModule : Module() {
       appContext.reactContext?.let { TrackingStore.get(it).setSetting(key, value) }
     }
 
-    AsyncFunction("addRefuel") { liters: Double, isFull: Boolean, odometerMeters: Double ->
+    AsyncFunction("addRefuel") { liters: Double, isFull: Boolean, odometerMeters: Double, totalCost: Double? ->
       val ctx = appContext.reactContext
         ?: throw IllegalStateException("Contexto React indisponivel")
       val now = System.currentTimeMillis()
       val id = java.util.UUID.randomUUID().toString()
-      TrackingStore.get(ctx).addRefuel(id, now, liters, isFull, odometerMeters)
+      TrackingStore.get(ctx).addRefuel(id, now, liters, isFull, odometerMeters, totalCost)
       mapOf(
         "id" to id,
         "createdAt" to now,
         "liters" to liters,
         "isFull" to isFull,
-        "odometerMeters" to odometerMeters
+        "odometerMeters" to odometerMeters,
+        "totalCost" to totalCost
       )
     }
 
@@ -146,9 +147,9 @@ class TanqueTrackingModule : Module() {
       appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit) } ?: emptyList<Any>()
     }
 
-    AsyncFunction("updateRefuel") { id: String, liters: Double, isFull: Boolean, odometerMeters: Double ->
+    AsyncFunction("updateRefuel") { id: String, liters: Double, isFull: Boolean, odometerMeters: Double, totalCost: Double? ->
       appContext.reactContext?.let {
-        TrackingStore.get(it).updateRefuel(id, liters, isFull, odometerMeters)
+        TrackingStore.get(it).updateRefuel(id, liters, isFull, odometerMeters, totalCost)
       }
     }
 

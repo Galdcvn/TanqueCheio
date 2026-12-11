@@ -11,6 +11,18 @@ export const fmtConsumption = (v: number): string => `${br(v, 1)} km/l`;
 export const fmtOdometer = (meters: number): string =>
   `${br(meters / 1000, 1)} km`;
 
+/** Valor em reais. Sem "~": é valor pago/real, não estimativa. */
+export function fmtBRL(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value) || value < 0) return '—';
+  return `R$ ${br(value, 2)}`;
+}
+
+/** Preço por litro (R$/L). */
+export function fmtPricePerLiter(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value) || value < 0) return '—';
+  return `R$ ${br(value, 2)}/L`;
+}
+
 /** Velocidade instantânea (m/s -> km/h). Sem leitura válida => "—". */
 export function fmtSpeedKmh(mps: number | null | undefined): string {
   if (mps == null || !Number.isFinite(mps) || mps < 0) return '—';

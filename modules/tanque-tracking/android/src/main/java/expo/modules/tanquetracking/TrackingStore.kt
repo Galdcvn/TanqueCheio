@@ -19,7 +19,7 @@ private const val TAG = "TanqueTracking"
  */
 object TrackingStore {
   const val DB_NAME = "tanque.db"
-  const val DB_VERSION = 4
+  const val DB_VERSION = 5
 
   @Volatile
   private var helper: TankDbHelper? = null
@@ -99,6 +99,7 @@ class TankDbHelper(context: Context) :
         liters REAL NOT NULL,
         is_full INTEGER NOT NULL DEFAULT 0,
         odometer_meters REAL,
+        total_cost REAL,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER,
         synced INTEGER NOT NULL DEFAULT 0
@@ -181,6 +182,12 @@ class TankDbHelper(context: Context) :
     if (oldVersion < 4) {
       db.execSQL("ALTER TABLE trips ADD COLUMN estimated_meters REAL NOT NULL DEFAULT 0")
       db.execSQL("ALTER TABLE trips ADD COLUMN gap_events INTEGER NOT NULL DEFAULT 0")
+    }
+
+    // v4 -> v5: valor pago no abastecimento (R$) para calcular R$/L e estimar
+    // o custo do proximo abastecimento. Nullable para manter registros antigos.
+    if (oldVersion < 5) {
+      db.execSQL("ALTER TABLE refuels ADD COLUMN total_cost REAL")
     }
   }
 
@@ -369,7 +376,7 @@ class TankDbHelper(context: Context) :
   fun getRefuel(id: String): Map<String, Any?>? {
     readableDatabase.rawQuery(
       """
-      SELECT id, created_at, liters, is_full, odometer_meters
+      SELECT id, created_at, liters, is_full, odometer_meters, total_cost
       FROM refuels WHERE id = ? AND deleted_at IS NULL
       """.trimIndent(),
       arrayOf(id)
@@ -380,7 +387,8 @@ class TankDbHelper(context: Context) :
         "createdAt" to c.getLong(1),
         "liters" to c.getDouble(2),
         "isFull" to (c.getInt(3) == 1),
-        "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4)
+        "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4),
+        "totalCost" to if (c.isNull(5)) null else c.getDouble(5)
       )
     }
   }
@@ -452,7 +460,8 @@ class TankDbHelper(context: Context) :
     createdAt: Long,
     liters: Double,
     isFull: Boolean,
-    odometerMeters: Double
+    odometerMeters: Double,
+    totalCost: Double?
   ) {
     val now = System.currentTimeMillis()
     val cv = ContentValues().apply {
@@ -461,6 +470,7 @@ class TankDbHelper(context: Context) :
       put("liters", liters)
       put("is_full", if (isFull) 1 else 0)
       put("odometer_meters", odometerMeters)
+      if (totalCost == null) putNull("total_cost") else put("total_cost", totalCost)
       put("updated_at", now)
       put("synced", 0)
     }
@@ -471,7 +481,7 @@ class TankDbHelper(context: Context) :
     val out = mutableListOf<Map<String, Any?>>()
     readableDatabase.rawQuery(
       """
-      SELECT id, created_at, liters, is_full, odometer_meters
+      SELECT id, created_at, liters, is_full, odometer_meters, total_cost
       FROM refuels WHERE deleted_at IS NULL
       ORDER BY created_at DESC LIMIT ?
       """.trimIndent(),
@@ -484,7 +494,8 @@ class TankDbHelper(context: Context) :
             "createdAt" to c.getLong(1),
             "liters" to c.getDouble(2),
             "isFull" to (c.getInt(3) == 1),
-            "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4)
+            "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4),
+            "totalCost" to if (c.isNull(5)) null else c.getDouble(5)
           )
         )
       }
@@ -632,12 +643,14 @@ class TankDbHelper(context: Context) :
     id: String,
     liters: Double,
     isFull: Boolean,
-    odometerMeters: Double
+    odometerMeters: Double,
+    totalCost: Double?
   ) {
     val cv = ContentValues().apply {
       put("liters", liters)
       put("is_full", if (isFull) 1 else 0)
       put("odometer_meters", odometerMeters)
+      if (totalCost == null) putNull("total_cost") else put("total_cost", totalCost)
       put("updated_at", System.currentTimeMillis())
       // Editar invalida o que ja tinha subido: o servidor precisa da versao nova.
       put("synced", 0)

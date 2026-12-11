@@ -3,7 +3,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import type { TripSummary } from '../../modules/tanque-tracking';
-import { fmtKm, fmtLiters, fmtOdometer, formatDateTime, parseDecimal } from '../fuel/format';
+import { fmtBRL, fmtKm, fmtLiters, fmtOdometer, fmtPricePerLiter, formatDateTime, parseDecimal } from '../fuel/format';
 import { useFuel } from '../fuel/FuelContext';
 import type { Refuel, TankAdjustment } from '../fuel/types';
 import { color, spacing } from '../theme';
@@ -22,11 +22,13 @@ export default function History() {
   const { refuels, adjustments, manualDistances, updateRefuel, removeRecord } = useFuel();
   const [editingRefuel, setEditingRefuel] = useState<Refuel | null>(null);
   const [liters, setLiters] = useState('');
+  const [cost, setCost] = useState('');
   const [isFull, setIsFull] = useState(true);
 
   const startEdit = (r: Refuel) => {
     setEditingRefuel(r);
     setLiters(String(r.liters).replace('.', ','));
+    setCost(r.totalCost != null && Number.isFinite(r.totalCost) ? String(r.totalCost).replace('.', ',') : '');
     setIsFull(r.isFull);
   };
 
@@ -34,7 +36,9 @@ export default function History() {
     if (!editingRefuel) return;
     const v = parseDecimal(liters);
     if (!(v > 0)) return;
-    await updateRefuel(editingRefuel.id, v, isFull);
+    const c = cost.trim() === '' ? null : parseDecimal(cost);
+    if (c !== null && (!Number.isFinite(c) || c < 0)) return;
+    await updateRefuel(editingRefuel.id, v, isFull, c);
     setEditingRefuel(null);
   };
 
@@ -51,6 +55,13 @@ export default function History() {
                 value={liters}
                 onChangeText={setLiters}
                 accessibilityLabel="Litros do abastecimento"
+                placeholder="Litros"
+              />
+              <TextField
+                value={cost}
+                onChangeText={setCost}
+                accessibilityLabel="Valor pago em reais"
+                placeholder="Valor pago (R$) — opcional"
               />
               <View style={styles.row}>
                 <Text style={styles.text}>Cheio</Text>
@@ -70,6 +81,9 @@ export default function History() {
             <View>
               <Text style={styles.text}>
                 {fmtLiters(r.liters)} {r.isFull ? '(tanque cheio)' : '(parcial)'}
+                {r.totalCost != null && Number.isFinite(r.totalCost) && r.liters > 0
+                  ? ` · ${fmtBRL(r.totalCost)} (${fmtPricePerLiter(r.totalCost / r.liters)})`
+                  : ''}
               </Text>
               <Text style={styles.dim}>
                 {formatDateTime(r.createdAt)} — {fmtOdometer(r.odometerMeters ?? 0)}

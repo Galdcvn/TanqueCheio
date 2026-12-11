@@ -4,7 +4,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
-import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
+import { fmtBRL, fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, fmtPricePerLiter, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
 import { color, radius, spacing, touchTarget } from '../theme';
 import FuelGauge from '../components/FuelGauge';
@@ -38,6 +38,7 @@ export default function Dashboard() {
   const { status: trackingStatus } = useTracking();
 
   const [liters, setLiters] = useState('');
+  const [totalCost, setTotalCost] = useState('');
   const [isFull, setIsFull] = useState(true);
   const [level, setLevel] = useState('');
   const [cap, setCap] = useState(String(settings.tankCapacityLiters).replace('.', ','));
@@ -115,8 +116,14 @@ export default function Dashboard() {
       setNotice('Valor de litros inválido.');
       return;
     }
+    const costRaw = totalCost.trim() === '' ? null : parseDecimal(totalCost);
+    if (costRaw !== null && (!Number.isFinite(costRaw) || costRaw < 0)) {
+      setNotice('Valor pago inválido.');
+      return;
+    }
     setLiters('');
-    void addRefuel(v, isFull);
+    setTotalCost('');
+    void addRefuel(v, isFull, costRaw);
   };
 
   const submitLevel = () => {
@@ -148,6 +155,13 @@ export default function Dashboard() {
   };
 
   const latest = refuels[0];
+  const latestWithCost = refuels.find(
+    (r) => r.totalCost != null && Number.isFinite(r.totalCost) && r.totalCost > 0 && r.liters > 0
+  );
+  const lastPricePerLiter =
+    latestWithCost && latestWithCost.totalCost != null ? latestWithCost.totalCost / latestWithCost.liters : null;
+  const litersToFill = Math.max(0, settings.tankCapacityLiters - dashboard.litersRemaining);
+  const estimatedFillCost = lastPricePerLiter != null ? litersToFill * lastPricePerLiter : null;
 
   return (
     <View style={styles.wrap}>
@@ -200,6 +214,16 @@ export default function Dashboard() {
           <Text style={styles.lineLabel}>Somente GPS</Text>
           <Text style={styles.lineValue}>{fmtOdometer(gpsOdometerMeters)}</Text>
         </View>
+        <View style={styles.line}>
+          <Text style={styles.lineLabel}>Último preço/L</Text>
+          <Text style={styles.lineValue}>{fmtPricePerLiter(lastPricePerLiter)}</Text>
+        </View>
+        <View style={styles.line}>
+          <Text style={styles.lineLabel}>Próx. abastecimento (est.)</Text>
+          <Text style={styles.lineValue}>
+            {estimatedFillCost != null ? `~${fmtBRL(estimatedFillCost)}` : '—'}
+          </Text>
+        </View>
 
         {dashboard.isReserve ? <Banner tone="warn">Reserva: tá na hora de abastecer.</Banner> : null}
         {dashboard.isEmpty ? <Banner tone="bad">Tanque estimado vazio.</Banner> : null}
@@ -229,6 +253,13 @@ export default function Dashboard() {
           placeholder="litros colocados (ex.: 8,5)"
           accessibilityLabel="Litros colocados"
           testID="refuel-liters"
+        />
+        <TextField
+          value={totalCost}
+          onChangeText={setTotalCost}
+          placeholder="valor pago em R$ (ex.: 42,50) — opcional"
+          accessibilityLabel="Valor pago em reais"
+          testID="refuel-cost"
         />
         <View style={styles.switchRow}>
           <Text style={styles.text}>Encheu o tanque</Text>
