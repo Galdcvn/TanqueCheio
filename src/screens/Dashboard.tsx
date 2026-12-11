@@ -4,7 +4,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
-import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, parseDecimal } from '../fuel/format';
+import { fmtConsumption, fmtKm, fmtKmPrecise, fmtLiters, fmtOdometer, fmtSpeedKmh, parseDecimal } from '../fuel/format';
 import type { Settings } from '../fuel/types';
 import { color, radius, spacing, touchTarget } from '../theme';
 import FuelGauge from '../components/FuelGauge';
@@ -14,6 +14,7 @@ import { Card } from '../components/ui/Card';
 import { Sheet } from '../components/ui/Sheet';
 import { TextField } from '../components/ui/TextField';
 import ManualDistance from './ManualDistance';
+import { useTracking } from '../tracking/useTracking';
 
 /** Painel apos o abandono dos cinco cartoes empilhados, na ordem de uso. */
 type SheetKind = 'level' | 'manual' | 'settings';
@@ -33,6 +34,7 @@ export default function Dashboard() {
     acceptSuggestion,
     dismissSuggestion,
   } = useFuel();
+  const { status: trackingStatus } = useTracking();
 
   const [liters, setLiters] = useState('');
   const [isFull, setIsFull] = useState(true);
@@ -181,6 +183,12 @@ export default function Dashboard() {
           <Text style={styles.lineLabel}>Somente GPS</Text>
           <Text style={styles.lineValue}>{fmtOdometer(gpsOdometerMeters)}</Text>
         </View>
+        {trackingStatus.isRunning ? (
+          <View style={styles.line}>
+            <Text style={styles.lineLabel}>Velocidade agora</Text>
+            <Text style={styles.lineValue}>{fmtSpeedKmh(trackingStatus.currentSpeedMps)}</Text>
+          </View>
+        ) : null}
 
         {dashboard.isReserve ? <Banner tone="warn">Reserva: tá na hora de abastecer.</Banner> : null}
         {dashboard.isEmpty ? <Banner tone="bad">Tanque estimado vazio.</Banner> : null}
@@ -221,7 +229,7 @@ export default function Dashboard() {
         </View>
         <Button label="Registrar abastecimento" onPress={submitRefuel} testID="refuel-submit" />
         <Text style={styles.hint}>
-          "Encheu o tanque" é o único jeito de calibrar o consumo. Abastecimento
+          &quot;Encheu o tanque&quot; é o único jeito de calibrar o consumo. Abastecimento
           parcial apenas soma ao nível estimado.
         </Text>
       </Card>

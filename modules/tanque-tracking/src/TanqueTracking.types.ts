@@ -19,6 +19,8 @@ export type TrackingStatus = {
   estimatedMeters: number;
   /** Quantos buracos de sinal (> 20s sem fix) já aconteceram. */
   gapEvents: number;
+  /** Velocidade instantânea (m/s) do GPS. null quando sem leitura válida. */
+  currentSpeedMps: number | null;
   source: LocationSourceKind;
   /** Último erro fatal (permissão negada, GPS indisponível...). null se tudo certo. */
   lastError: string | null;

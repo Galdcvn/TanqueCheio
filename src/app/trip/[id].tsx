@@ -4,9 +4,10 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import TanqueTracking from '../../../modules/tanque-tracking';
-import type { TripPoint } from '../../../modules/tanque-tracking';
+import type { TripPoint, TripSummary } from '../../../modules/tanque-tracking';
 import { ScreenScroll } from '../../components/ScreenScroll';
 import { color, spacing } from '../../theme';
+import { fmtAvgSpeedKmh } from '../../fuel/format';
 
 function buildLeafletHtml(points: TripPoint[]): string {
   const coords = points.map((p) => [p.lat, p.lon]);
@@ -48,16 +49,33 @@ function buildLeafletHtml(points: TripPoint[]): string {
 export default function TripDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [points, setPoints] = useState<TripPoint[]>([]);
+  const [trip, setTrip] = useState<TripSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    TanqueTracking.getTripPoints(id)
-      .then(setPoints)
-      .catch(() => setPoints([]))
+    Promise.all([
+      TanqueTracking.getTripPoints(id),
+      TanqueTracking.getTrips(200).then((trips) => trips.find((t) => t.id === id) ?? null),
+    ])
+      .then(([p, t]) => {
+        setPoints(p);
+        setTrip(t);
+      })
+      .catch(() => {
+        setPoints([]);
+        setTrip(null);
+      })
       .finally(() => setLoading(false));
   }, [id]);
+
+  const avgKmh = (() => {
+    if (!trip || trip.endedAt == null) return null;
+    const hours = (trip.endedAt - trip.startedAt) / 3_600_000;
+    if (hours <= 0) return null;
+    return (trip.distanceMeters / 1000) / hours;
+  })();
 
   const html = points.length > 0 ? buildLeafletHtml(points) : buildLeafletHtml([]);
 
@@ -73,6 +91,9 @@ export default function TripDetailScreen() {
       ) : (
         <>
           <Text style={styles.info}>{points.length} pontos • rota no mapa (OSM)</Text>
+          {avgKmh != null ? (
+            <Text style={styles.info}>Vel. média: {fmtAvgSpeedKmh(avgKmh)}</Text>
+          ) : null}
           <View style={styles.mapWrap}>
             <WebView originWhitelist={['*']} source={{ html }} style={styles.map} />
           </View>

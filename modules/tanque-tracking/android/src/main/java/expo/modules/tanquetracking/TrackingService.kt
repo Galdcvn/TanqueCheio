@@ -283,6 +283,7 @@ class TrackingService : Service() {
         val msg = event.message
         Log.w(TAG, "handleEvent: error $msg")
         TrackingState.lastError = msg
+        TrackingState.currentSpeedMps = -1.0
         TrackingBus.emitStatus()
         TrackingWidgetProvider.updateAllWidgets(this)
         // Nao encerramos o servico automaticamente por um erro pontual (tunel,
@@ -293,6 +294,10 @@ class TrackingService : Service() {
         TrackingState.distanceMeters += event.distanceMeters * calibrationFactor
         TrackingState.acceptedPoints += 1
         TrackingState.lastError = null
+        val speed = event.point.speedMps
+        if (speed >= 0) {
+          TrackingState.currentSpeedMps = speed
+        }
 
         // Gravamos o ponto imediatamente: se o processo for morto agora, nada
         // do que ja rodamos se perde.
@@ -322,6 +327,9 @@ class TrackingService : Service() {
 
       is LocationEvent.Rejected -> {
         TrackingState.rejectedPoints += 1
+        if (event.reason == "stationary") {
+          TrackingState.currentSpeedMps = 0.0
+        }
         TrackingBus.emitStatus()
         TrackingWidgetProvider.updateAllWidgets(this)
       }

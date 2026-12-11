@@ -11,6 +11,18 @@ export const fmtConsumption = (v: number): string => `${br(v, 1)} km/l`;
 export const fmtOdometer = (meters: number): string =>
   `${br(meters / 1000, 1)} km`;
 
+/** Velocidade instantânea (m/s -> km/h). Sem leitura válida => "—". */
+export function fmtSpeedKmh(mps: number | null | undefined): string {
+  if (mps == null || !Number.isFinite(mps) || mps < 0) return '—';
+  return `${br(mps * 3.6, 0)} km/h`;
+}
+
+/** Velocidade média (km/h). Sem duração/distância válidas => "—". */
+export function fmtAvgSpeedKmh(kmh: number | null | undefined): string {
+  if (kmh == null || !Number.isFinite(kmh) || kmh < 0) return '—';
+  return `${br(kmh, 1)} km/h`;
+}
+
 /**
  * Aceita "11,6" e "11.6".
  *

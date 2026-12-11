@@ -142,7 +142,13 @@ class OverlayService : Service() {
     } catch (_: Exception) {
       "⛽ --"
     }
+    val speedText = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
+      String.format("%.0f km/h", TrackingState.currentSpeedMps * 3.6).replace('.', ',')
+    } else {
+      "— km/h"
+    }
     overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+    overlayView?.findViewById<TextView>(R.id.overlay_speed)?.text = speedText
     overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
       if (TrackingState.isRunning) "Parar" else "Iniciar"
   }

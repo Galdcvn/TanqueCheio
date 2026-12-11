@@ -19,7 +19,7 @@ import {
   requestNotifications,
 } from '../permissions';
 import type { PermissionStep } from '../permissions';
-import { fmtKm } from '../fuel/format';
+import { fmtKm, fmtSpeedKmh } from '../fuel/format';
 import { useTracking } from '../tracking/useTracking';
 import { color, radius, spacing } from '../theme';
 import { Icon } from '../components/Icon';
@@ -136,6 +136,12 @@ export default function TrackerScreen() {
         <View style={styles.liveRow}>
           <Metric label="Km nesta viagem" value={`${km.toFixed(3).replace('.', ',')} km`} />
           <Metric label="Tempo" value={timer} />
+        </View>
+
+        <View style={styles.speedRow}>
+          <Text style={styles.speedLabel}>Velocidade</Text>
+          <Text style={styles.speedValue}>{fmtSpeedKmh(status.currentSpeedMps)}</Text>
+          <Text style={styles.speedHint}>tempo real (GPS)</Text>
         </View>
 
         <Text style={styles.meta}>
@@ -332,6 +338,16 @@ const styles = StyleSheet.create({
   metric: { flex: 1, gap: 2 },
   metricLabel: { color: color.textMuted, fontSize: 12 },
   metricValue: { color: color.text, fontSize: 28, fontWeight: '800' },
+  speedRow: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+    alignItems: 'flex-start',
+  },
+  speedLabel: { color: color.textMuted, fontSize: 12 },
+  speedValue: { color: color.text, fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  speedHint: { color: color.textFaint, fontSize: 11 },
   meta: { color: color.textBody, fontSize: 13 },
   muted: { color: color.textMuted, fontSize: 12 },
   errorCard: { backgroundColor: color.surfaceBad, borderWidth: 1, borderColor: color.bad },

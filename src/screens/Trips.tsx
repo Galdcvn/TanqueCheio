@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import TanqueTracking from '../../modules/tanque-tracking';
 import type { TrackingStats, TripSummary } from '../../modules/tanque-tracking';
 import { color, radius, spacing } from '../theme';
+import { fmtAvgSpeedKmh } from '../fuel/format';
 
 function formatWhen(epochMs: number): string {
   const d = new Date(epochMs);
@@ -13,6 +14,13 @@ function formatWhen(epochMs: number): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${dd}/${mm} ${hh}:${min}`;
+}
+
+function avgSpeedKmh(t: TripSummary): number | null {
+  if (t.endedAt == null) return null;
+  const hours = (t.endedAt - t.startedAt) / 3_600_000;
+  if (hours <= 0) return null;
+  return (t.distanceMeters / 1000) / hours;
 }
 
 export type TripsProps = {
@@ -86,6 +94,9 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
               {' • '}
               {t.acceptedPoints}aceitos/{t.rejectedPoints}rejeitados
             </Text>
+            {avgSpeedKmh(t) != null ? (
+              <Text style={styles.rowSub}>Vel. média: {fmtAvgSpeedKmh(avgSpeedKmh(t))}</Text>
+            ) : null}
             {t.gapEvents > 0 ? (
               <Text style={styles.rowWarn}>
                 {t.gapEvents} {t.gapEvents === 1 ? 'buraco' : 'buracos'} de sinal •{' '}
