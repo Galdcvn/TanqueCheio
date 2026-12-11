@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { fmtConsumption, fmtKm, fmtLiters, fmtOdometer, parseDecimal } from './format';
+import {
+  fmtAvgSpeedKmh,
+  fmtConsumption,
+  fmtKm,
+  fmtLiters,
+  fmtOdometer,
+  fmtSpeedKmh,
+  parseDecimal,
+} from './format';
 
 describe('parseDecimal', () => {
   it('aceita virgula (padrao pt-BR)', () => {
@@ -36,5 +44,19 @@ describe('formatos', () => {
   it('odometro em km com uma casa', () => {
     expect(fmtOdometer(12345)).toBe('12,3 km');
     expect(fmtOdometer(0)).toBe('0,0 km');
+  });
+
+  it('formata velocidade instantanea (m/s -> km/h)', () => {
+    expect(fmtSpeedKmh(0)).toBe('0 km/h');
+    expect(fmtSpeedKmh(10)).toBe('36 km/h');
+    expect(fmtSpeedKmh(null)).toBe('—');
+    expect(fmtSpeedKmh(undefined)).toBe('—');
+    expect(fmtSpeedKmh(-1)).toBe('—');
+  });
+
+  it('formata velocidade media (km/h)', () => {
+    expect(fmtAvgSpeedKmh(31.04)).toBe('31,0 km/h');
+    expect(fmtAvgSpeedKmh(0)).toBe('0,0 km/h');
+    expect(fmtAvgSpeedKmh(null)).toBe('—');
   });
 });

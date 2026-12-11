@@ -130,6 +130,12 @@ class TrackingWidgetProvider : AppWidgetProvider() {
 
       val fuelText = String.format("%.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
       views.setTextViewText(R.id.widget_fuel, fuelText)
+      val speedText = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
+        String.format("%.0f km/h", TrackingState.currentSpeedMps * 3.6).replace('.', ',')
+      } else {
+        "— km/h"
+      }
+      views.setTextViewText(R.id.widget_speed, speedText)
       views.setImageViewBitmap(R.id.widget_gauge, createGaugeBitmap(liters, capacity, reserve))
 
       val isRunning = TrackingState.isRunning

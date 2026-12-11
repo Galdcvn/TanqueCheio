@@ -208,20 +208,27 @@ class OverlayService : Service() {
   }
 
   private fun updateOverlayContent() {
+    var fuelText = "--"
     try {
       val db = TrackingStore.get(this)
       val snapshot = FuelSnapshot.read(db)
       val odo = db.odometerMeters()
       val liters = snapshot.litersRemaining(odo)
       val kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
-      val fuelText = String.format("%.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
-      overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+      fuelText = String.format("%.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
       overlayView?.findViewById<ImageView>(R.id.overlay_gauge)?.setImageBitmap(
         createGaugeBitmap(liters, snapshot.capacityLiters, snapshot.reserveThresholdLiters)
       )
     } catch (_: Exception) {
-      overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = "--"
+      fuelText = "--"
     }
+    overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+    val speedText = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
+      String.format("%.0f km/h", TrackingState.currentSpeedMps * 3.6).replace('.', ',')
+    } else {
+      "— km/h"
+    }
+    overlayView?.findViewById<TextView>(R.id.overlay_speed)?.text = speedText
     overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
       if (TrackingState.isRunning) "Parar" else "Iniciar"
   }

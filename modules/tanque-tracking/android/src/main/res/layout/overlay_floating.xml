@@ -24,6 +24,15 @@
         android:gravity="center"
         android:layout_marginTop="4dp" />
 
+    <TextView
+        android:id="@+id/overlay_speed"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="— km/h"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:layout_marginTop="2dp" />
+
     <Button
         android:id="@+id/overlay_btn_toggle"
         android:layout_width="match_parent"

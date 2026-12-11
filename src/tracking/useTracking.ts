@@ -33,6 +33,7 @@ const INITIAL: TrackingStatus = {
   rejectedPoints: 0,
   estimatedMeters: 0,
   gapEvents: 0,
+  currentSpeedMps: null,
   source: 'none',
   lastError: null,
 };

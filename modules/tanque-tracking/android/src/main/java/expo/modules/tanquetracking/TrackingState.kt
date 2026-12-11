@@ -42,6 +42,9 @@ object TrackingState {
   /** Quantos buracos de sinal (> 20s sem fix) aconteceram. */
   @Volatile var gapEvents: Int = 0
 
+  /** Velocidade instantânea (m/s). -1 = sem leitura válida. */
+  @Volatile var currentSpeedMps: Double = -1.0
+
   @Volatile var source: String = "none"
 
   @Volatile var lastError: String? = null
@@ -56,6 +59,7 @@ object TrackingState {
     rejectedPoints = 0
     estimatedMeters = 0.0
     gapEvents = 0
+    currentSpeedMps = -1.0
     lastError = null
     isRunning = true
     return id
@@ -71,6 +75,7 @@ object TrackingState {
     rejectedPoints = 0
     estimatedMeters = 0.0
     gapEvents = 0
+    currentSpeedMps = -1.0
     source = "none"
   }
 
@@ -89,6 +94,7 @@ object TrackingState {
     "rejectedPoints" to rejectedPoints,
     "estimatedMeters" to estimatedMeters,
     "gapEvents" to gapEvents,
+    "currentSpeedMps" to if (isRunning && currentSpeedMps >= 0) currentSpeedMps else null,
     "source" to source,
     "lastError" to lastError
   )
