@@ -232,13 +232,24 @@ export function useFuel() {
   }, [dashboard, loading, settings, state]);
 
   const updateRefuel = useCallback(
-    async (id: string, liters: number, isFull: boolean) => {
+    async (id: string, liters: number, isFull: boolean, totalCost?: number | null) => {
       if (!(liters > 0)) {
         setNotice('Informe um valor maior que zero.');
         return;
       }
+      if (totalCost != null && (!Number.isFinite(totalCost) || totalCost < 0)) {
+        setNotice('Valor pago inválido.');
+        return;
+      }
       const current = refuels.find((r) => r.id === id);
-      await TanqueTracking.updateRefuel(id, liters, isFull, current?.odometerMeters ?? 0);
+      const cost = totalCost == null ? null : totalCost;
+      await TanqueTracking.updateRefuel(
+        id,
+        liters,
+        isFull,
+        current?.odometerMeters ?? 0,
+        cost
+      );
       setNotice('Abastecimento atualizado.');
       await reload();
     },
@@ -255,11 +266,17 @@ export function useFuel() {
   );
 
   const addRefuel = useCallback(
-    async (liters: number, isFull: boolean) => {
+    async (liters: number, isFull: boolean, totalCost?: number | null) => {
       if (!(liters > 0)) {
         setNotice('Informe um valor maior que zero.');
         return;
       }
+      if (totalCost != null && (!Number.isFinite(totalCost) || totalCost < 0)) {
+        setNotice('Valor pago inválido.');
+        return;
+      }
+
+      const cost = totalCost == null ? null : totalCost;
 
       if (isFull && liters > settings.tankCapacityLiters) {
         setNotice(
@@ -278,8 +295,8 @@ export function useFuel() {
       }
 
       const before = state;
-      const created = await TanqueTracking.addRefuel(liters, isFull, odometerMeters);
-      const refuel: Refuel = { ...created, liters, isFull, odometerMeters };
+      const created = await TanqueTracking.addRefuel(liters, isFull, odometerMeters, cost);
+      const refuel: Refuel = { ...created, liters, isFull, odometerMeters, totalCost: cost };
 
       if (isFull) {
         setSuggestion(suggestCapacity(before, refuel, settings));

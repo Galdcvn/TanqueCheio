@@ -25,14 +25,20 @@ declare class TanqueTrackingNativeModule extends NativeModule<TanqueTrackingModu
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
 
-  addRefuel(liters: number, isFull: boolean, odometerMeters: number): Promise<RefuelRow>;
+  addRefuel(
+    liters: number,
+    isFull: boolean,
+    odometerMeters: number,
+    totalCost: number | null
+  ): Promise<RefuelRow>;
   listRefuels(limit: number): Promise<RefuelRow[]>;
   getRefuel(id: string): Promise<RefuelRow | null>;
   updateRefuel(
     id: string,
     liters: number,
     isFull: boolean,
-    odometerMeters: number
+    odometerMeters: number,
+    totalCost: number | null
   ): Promise<void>;
 
   addAdjustment(litersSet: number, odometerMeters: number): Promise<AdjustmentRow>;

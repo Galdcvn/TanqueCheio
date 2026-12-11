@@ -45,6 +45,8 @@ export type Refuel = {
   liters: number;
   isFull: boolean;
   odometerMeters: number | null;
+  /** Valor total pago (R$). null/undefined = não informado (registros antigos). */
+  totalCost?: number | null;
 };
 
 export type TankAdjustment = {

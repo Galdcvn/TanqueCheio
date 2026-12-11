@@ -75,6 +75,7 @@ export type RefuelRow = {
   liters: number;
   isFull: boolean;
   odometerMeters: number | null;
+  totalCost: number | null;
 };
 
 export type AdjustmentRow = {
