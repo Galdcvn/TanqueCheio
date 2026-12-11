@@ -7,32 +7,62 @@
     android:padding="12dp"
     android:background="@android:color/background_dark">
 
-    <ImageView
-        android:id="@+id/widget_gauge"
-        android:layout_width="match_parent"
-        android:layout_height="120dp"
-        android:scaleType="fitCenter"
-        android:contentDescription="Medidor de combustível" />
-
-    <TextView
-        android:id="@+id/widget_fuel"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Combustível: --"
-        android:textColor="@android:color/white"
-        android:textSize="14sp"
-        android:gravity="center"
-        android:layout_marginTop="4dp" />
+        android:orientation="horizontal"
+        android:gravity="center">
 
-    <TextView
-        android:id="@+id/widget_speed"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="— km/h"
-        android:textColor="@android:color/white"
-        android:textSize="12sp"
-        android:gravity="center"
-        android:layout_marginTop="2dp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/widget_gauge"
+                android:layout_width="match_parent"
+                android:layout_height="110dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="Medidor de combustível" />
+
+            <TextView
+                android:id="@+id/widget_fuel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Combustível: --"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:gravity="center"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/widget_speed_gauge"
+                android:layout_width="match_parent"
+                android:layout_height="110dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="Velocímetro" />
+
+            <TextView
+                android:id="@+id/widget_speed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="0 km/h"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:gravity="center"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/widget_status"
@@ -42,7 +72,7 @@
         android:textColor="@android:color/white"
         android:textSize="12sp"
         android:gravity="center"
-        android:layout_marginTop="2dp" />
+        android:layout_marginTop="4dp" />
 
     <Button
         android:id="@+id/widget_btn_toggle"

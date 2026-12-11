@@ -19,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 
@@ -132,23 +133,38 @@ class OverlayService : Service() {
   }
 
   private fun updateOverlayContent() {
+    var liters = 0.0
+    var capacity = 11.6
+    var reserve = 1.5
+    var kmEst = 0.0
     val fuelText = try {
       val db = TrackingStore.get(this)
       val snapshot = FuelSnapshot.read(db)
       val odo = db.odometerMeters()
-      val liters = snapshot.litersRemaining(odo)
-      val kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
+      liters = snapshot.litersRemaining(odo)
+      capacity = snapshot.capacityLiters
+      reserve = snapshot.reserveThresholdLiters
+      kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
       String.format("⛽ %.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
     } catch (_: Exception) {
       "⛽ --"
     }
-    val speedText = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
-      String.format("%.0f km/h", TrackingState.currentSpeedMps * 3.6).replace('.', ',')
+    val speedKmh = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
+      TrackingState.currentSpeedMps * 3.6
     } else {
-      "— km/h"
+      null
+    }
+    val speedText = if (speedKmh != null) {
+      String.format("%.0f km/h", speedKmh).replace('.', ',')
+    } else {
+      "0 km/h"
     }
     overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
     overlayView?.findViewById<TextView>(R.id.overlay_speed)?.text = speedText
+    overlayView?.findViewById<ImageView>(R.id.overlay_gauge_fuel)
+      ?.setImageBitmap(GaugeBitmaps.createFuelGaugeBitmap(liters, capacity, reserve))
+    overlayView?.findViewById<ImageView>(R.id.overlay_gauge_speed)
+      ?.setImageBitmap(GaugeBitmaps.createSpeedGaugeBitmap(speedKmh, 160))
     overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
       if (TrackingState.isRunning) "Parar" else "Iniciar"
   }
