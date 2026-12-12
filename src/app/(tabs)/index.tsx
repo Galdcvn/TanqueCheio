@@ -9,8 +9,8 @@ export default function PainelRoute() {
 
   return (
     <ScreenScroll
-      title="MotoTanqueCheio"
-      subtitle="Rastreador de distância e combustível"
+      title="TanqueCheio"
+      subtitle="Rastreador de distância e combustível do seu veículo"
       onRefresh={reload}
     >
       <Dashboard />

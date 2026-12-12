@@ -14,6 +14,8 @@ const SETTING_KEYS = {
   minCalibrationDistanceKm: 'minCalibrationDistanceKm',
 } as const;
 
+const ONBOARDING_KEY = 'onboardingCompleted';
+
 type NullableSettingKey = 'consumptionOverrideKmPerLiter';
 
 export type CapacitySuggestion = {
@@ -75,6 +77,7 @@ export function useFuel() {
   const [notice, setNoticeText] = useState<string | null>(null);
   const [noticeId, setNoticeId] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(true);
   /**
    * `noticeId` existe para o toast poder repetir uma mensagem identica. Como o
    * texto sozinho nao muda quando a pessoa repete a mesma acao (dois toques em
@@ -91,12 +94,13 @@ export function useFuel() {
 
   const reload = useCallback(async () => {
     try {
-      const [r, a, md, stats, s] = await Promise.all([
+      const [r, a, md, stats, s, onboardingRaw] = await Promise.all([
         TanqueTracking.listRefuels(200),
         TanqueTracking.listAdjustments(200),
         TanqueTracking.listManualDistances(500),
         TanqueTracking.getStats(),
         loadSettings(),
+        TanqueTracking.getSetting(ONBOARDING_KEY),
       ]);
       setRefuels(r);
       setAdjustments(a);
@@ -104,6 +108,19 @@ export function useFuel() {
       setGpsOdometerMeters(stats.gpsDistanceMeters);
       setManualTotalMeters(stats.manualDistanceMeters);
       setSettings(s);
+
+      // Migração suave: usuário existente (já tem dados/config alterada) não vê onboarding.
+      const hasAnyData = r.length > 0 || a.length > 0 || md.length > 0 || (stats.totalDistanceMeters ?? 0) > 0;
+      const hasCustomSettings =
+        s.tankCapacityLiters !== DEFAULT_SETTINGS.tankCapacityLiters ||
+        s.initialKmPerLiter !== DEFAULT_SETTINGS.initialKmPerLiter ||
+        s.reserveThresholdLiters !== DEFAULT_SETTINGS.reserveThresholdLiters ||
+        s.consumptionOverrideKmPerLiter != null;
+      const completed = onboardingRaw === 'true' || (onboardingRaw == null && (hasAnyData || hasCustomSettings));
+      if (onboardingRaw == null && completed) {
+        void TanqueTracking.setSetting(ONBOARDING_KEY, 'true').catch(() => {});
+      }
+      setOnboardingCompleted(completed);
     } catch (err) {
       // `Promise.all` rejeita no primeiro erro, entao uma unica chamada que
       // falha deixaria `loading` preso em true e o painel inteiro sem dado.
@@ -417,8 +434,19 @@ export function useFuel() {
 
   const dismissSuggestion = useCallback(() => setSuggestion(null), []);
 
+  const completeOnboarding = useCallback(
+    async (patch: Partial<Settings>) => {
+      await saveSettings(patch);
+      await TanqueTracking.setSetting(ONBOARDING_KEY, 'true').catch(() => {});
+      setOnboardingCompleted(true);
+      setNotice('Configuração inicial salva. Bom uso!');
+    },
+    [saveSettings, setNotice]
+  );
+
   return {
     loading,
+    onboardingCompleted,
     settings,
     refuels,
     adjustments,
@@ -442,6 +470,7 @@ export function useFuel() {
     setConsumptionOverride,
     acceptSuggestion,
     dismissSuggestion,
+    completeOnboarding,
     reload,
   };
 }

@@ -196,7 +196,7 @@ export default function TrackerScreen() {
   const toggleRecording = useCallback(() => {
     if (!status.isRunning) {
       // Um pulso curto no start e o retorno tátil de que o GPS pegou: olhando
-      // para a moto parada no estacionamento, dava para nao ver a troca de
+      // para o veículo parado no estacionamento, dava para nao ver a troca de
       // estado na tela.
       Vibration.vibrate(35);
       void start();
