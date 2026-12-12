@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -28,6 +29,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val TAG = "OverlayService"
 private const val OVERLAY_CHANNEL_ID = "overlay_channel"

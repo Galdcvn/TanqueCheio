@@ -370,7 +370,7 @@ class TrackingService : Service() {
 
     return NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(smallIcon)
-      .setContentTitle("TanqueCheioMoto — Rastreamento")
+      .setContentTitle("TanqueCheio — Rastreamento")
       .setContentText(contentText)
       .setOngoing(running)
       .setOnlyAlertOnce(true)

@@ -216,6 +216,7 @@ export default function VeiculosScreen() {
             onChangeText={(name) => setNewVehicle({ ...newVehicle, name })}
             accessibilityLabel="Nome do veículo"
             placeholder="Ex.: Minha moto CG 160"
+            keyboardType="default"
           />
           <Button label="Criar veículo" onPress={handleCreate} variant="primary" />
         </Card>
