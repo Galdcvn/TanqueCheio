@@ -623,6 +623,7 @@ export default function TrackerScreen() {
           placeholder="Destino (endereço ou lugar)"
           accessibilityLabel="Destino da navegação"
           testID="drive-destination"
+          keyboardType="default"
         />
 
         <View style={styles.waypointsWrap}>

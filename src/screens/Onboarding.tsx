@@ -175,6 +175,7 @@ export default function Onboarding() {
             placeholder="Ex.: 50"
             accessibilityLabel="Capacidade do tanque em litros"
             testID="onboarding-capacity"
+            keyboardType="default"
           />
           <TextField
             label="Consumo médio (km/L)"
@@ -183,6 +184,7 @@ export default function Onboarding() {
             placeholder="Ex.: 11"
             accessibilityLabel="Consumo médio em quilômetros por litro"
             testID="onboarding-consumption"
+            keyboardType="default"
           />
           <TextField
             label="Reserva (L)"
@@ -191,6 +193,7 @@ export default function Onboarding() {
             placeholder="Ex.: 5"
             accessibilityLabel="Reserva em litros"
             testID="onboarding-reserve"
+            keyboardType="default"
           />
           <Text style={styles.hint}>
             Dica: use o consumo real do seu uso (não o do fabricante) para uma estimativa melhor.
