@@ -29,6 +29,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="calibrar" options={{ title: 'Calibrar', ...tabIcon('tune') }} />
       <Tabs.Screen name="trechos" options={{ title: 'Trechos', ...tabIcon('route') }} />
       <Tabs.Screen name="historico" options={{ title: 'Histórico', ...tabIcon('list') }} />
+      <Tabs.Screen name="backup" options={{ title: 'Backup', ...tabIcon('backup') }} />
     </Tabs>
   );
 }

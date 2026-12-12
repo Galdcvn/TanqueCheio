@@ -24,7 +24,8 @@ export type IconName =
   | 'list'
   | 'play'
   | 'stop'
-  | 'close';
+  | 'close'
+  | 'backup';
 
 type Draw = (color: string) => ReactNode;
 
@@ -108,5 +109,8 @@ const shapes: Record<IconName, { solid?: boolean; draw: Draw }> = {
   },
   close: {
     draw: () => <Path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  },
+  backup: {
+    draw: () => <Path d="M8 2v4h8V2M13 20h-6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8z" />,
   },
 };
