@@ -20,7 +20,7 @@ import { useNavigation } from '@react-navigation/native';
 type VehicleType = 'moto' | 'carro' | 'outro';
 
 export default function VeiculosScreen() {
-  const { vehicles, activeVehicle, setActiveVehicle, createVehicle, updateVehicle, removeVehicle, reload } = useFuel();
+  const { vehicles, activeVehicle, setActiveVehicle, createVehicle, updateVehicle, removeVehicle, reload, loading } = useFuel();
   const navigation = useNavigation();
 
   const [editing, setEditing] = useState<'create' | 'edit' | null>(null);
@@ -63,6 +63,15 @@ export default function VeiculosScreen() {
     setEditName(v.name);
     setEditing('edit');
   };
+
+  if (loading) {
+    return (
+      <View style={styles.wrap}>
+        <ActivityIndicator size="large" />
+        <Text style={styles.textBody}>Carregando veículos...</Text>
+      </View>
+    );
+  }
 
   const handleSaveEdit = async () => {
     if (!editName.trim()) return;
