@@ -100,7 +100,8 @@ class TanqueTrackingModule : Module() {
           "totalDistanceMeters" to db.odometerMeters(),
           "gpsDistanceMeters" to db.gpsDistanceMeters(),
           "manualDistanceMeters" to db.manualDistanceMeters(),
-          "pointsStored" to db.pointsCount()
+          "pointsStored" to db.pointsCount(),
+          "activeVehicleId" to db.activeVehicleId()
         )
       }
     }
@@ -117,6 +118,70 @@ class TanqueTrackingModule : Module() {
         val kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
         mapOf("litersRemaining" to liters, "kmEstimated" to kmEst)
       }
+    }
+
+    AsyncFunction("listVehicles") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction emptyList<Any>()
+      TrackingStore.get(ctx).listVehicles()
+    }
+
+    AsyncFunction("getActiveVehicle") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      TrackingStore.get(ctx).getActiveVehicle()
+    }
+
+    AsyncFunction("setActiveVehicle") { id: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      val db = TrackingStore.get(ctx)
+      db.setActiveVehicle(id)
+      db.getActiveVehicle()
+    }
+
+    AsyncFunction("createVehicle") { params: Map<String, Any?> ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      val id = (params["id"] as? String) ?: java.util.UUID.randomUUID().toString()
+      val name = (params["name"] as? String) ?: "Veículo"
+      val type = (params["type"] as? String) ?: "moto"
+      val tankCapacityLiters = (params["tankCapacityLiters"] as? Number)?.toDouble() ?: 11.6
+      val initialKmPerLiter = (params["initialKmPerLiter"] as? Number)?.toDouble() ?: 31.0
+      val reserveThresholdLiters = (params["reserveThresholdLiters"] as? Number)?.toDouble() ?: 1.5
+      val consumptionOverrideKmPerLiter = (params["consumptionOverrideKmPerLiter"] as? Number)?.toDouble()
+      val calibrationWindow = (params["calibrationWindow"] as? Number)?.toInt() ?: 5
+      val minCalibrationDistanceKm = (params["minCalibrationDistanceKm"] as? Number)?.toDouble() ?: 50.0
+      val odometerInitialMeters = (params["odometerInitialMeters"] as? Number)?.toDouble() ?: 0.0
+      val isDefault = (params["isDefault"] as? Boolean) ?: false
+
+      TrackingStore.get(ctx).createVehicle(
+        id, name, type, tankCapacityLiters, initialKmPerLiter, reserveThresholdLiters,
+        consumptionOverrideKmPerLiter, calibrationWindow, minCalibrationDistanceKm, odometerInitialMeters, isDefault
+      )
+    }
+
+    AsyncFunction("updateVehicle") { params: Map<String, Any?> ->
+      val ctx = appContext.reactContext
+        ?: throw IllegalStateException("Contexto React indisponivel")
+      val id = (params["id"] as? String) ?: throw IllegalArgumentException("id e obrigatorio")
+      val name = (params["name"] as? String) ?: "Veículo"
+      val type = (params["type"] as? String) ?: "moto"
+      val tankCapacityLiters = (params["tankCapacityLiters"] as? Number)?.toDouble() ?: 11.6
+      val initialKmPerLiter = (params["initialKmPerLiter"] as? Number)?.toDouble() ?: 31.0
+      val reserveThresholdLiters = (params["reserveThresholdLiters"] as? Number)?.toDouble() ?: 1.5
+      val consumptionOverrideKmPerLiter = (params["consumptionOverrideKmPerLiter"] as? Number)?.toDouble()
+      val calibrationWindow = (params["calibrationWindow"] as? Number)?.toInt() ?: 5
+      val minCalibrationDistanceKm = (params["minCalibrationDistanceKm"] as? Number)?.toDouble() ?: 50.0
+      val odometerInitialMeters = (params["odometerInitialMeters"] as? Number)?.toDouble() ?: 0.0
+      val isDefault = (params["isDefault"] as? Boolean) ?: false
+
+      TrackingStore.get(ctx).updateVehicle(
+        id, name, type, tankCapacityLiters, initialKmPerLiter, reserveThresholdLiters,
+        consumptionOverrideKmPerLiter, calibrationWindow, minCalibrationDistanceKm, odometerInitialMeters, isDefault
+      )
+    }
+
+    AsyncFunction("deleteVehicle") { id: String ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction
+      TrackingStore.get(ctx).deleteVehicle(id)
     }
 
     AsyncFunction("getSetting") { key: String ->
@@ -145,6 +210,10 @@ class TanqueTrackingModule : Module() {
 
     AsyncFunction("listRefuels") { limit: Int ->
       appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit) } ?: emptyList<Any>()
+    }
+
+    AsyncFunction("listRefuels") { limit: Int, vehicleId: String? ->
+      appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit, vehicleId) } ?: emptyList<Any>()
     }
 
     AsyncFunction("updateRefuel") { id: String, liters: Double, isFull: Boolean, odometerMeters: Double, totalCost: Double? ->

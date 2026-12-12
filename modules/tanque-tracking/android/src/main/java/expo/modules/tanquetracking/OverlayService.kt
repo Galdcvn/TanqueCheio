@@ -12,7 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -27,22 +27,27 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
+import kotlin.math.abs
 
+private const val TAG = "OverlayService"
 private const val OVERLAY_CHANNEL_ID = "overlay_channel"
 private const val OVERLAY_NOTIFICATION_ID = 2001
+private const val PREFS = "tanque_overlay_prefs"
+private const val PREF_X = "overlay_x"
+private const val PREF_Y = "overlay_y"
+private const val PREF_MINIMIZED = "overlay_minimized"
 
 class OverlayService : Service() {
 
   private var windowManager: WindowManager? = null
   private var overlayView: View? = null
+  private var layoutParams: WindowManager.LayoutParams? = null
+  private var minimized = false
   private val handler = Handler(Looper.getMainLooper())
   private val updateRunnable = object : Runnable {
     override fun run() {
       updateOverlayContent()
-      handler.postDelayed(this, 3000)
+      handler.postDelayed(this, 2000)
     }
   }
 
@@ -65,7 +70,7 @@ class OverlayService : Service() {
       showOverlay()
       handler.post(updateRunnable)
     } catch (e: Exception) {
-      Log.e("OverlayService", "Falha ao iniciar overlay", e)
+      Log.e(TAG, "Falha ao iniciar overlay", e)
       stopSelf()
     }
   }
@@ -76,10 +81,33 @@ class OverlayService : Service() {
     super.onDestroy()
   }
 
+  private fun prefs() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  private fun loadPosition(): Pair<Int, Int> {
+    val p = prefs()
+    val density = resources.displayMetrics.density
+    val defaultX = (12 * density).toInt()
+    val defaultY = (120 * density).toInt()
+    return Pair(p.getInt(PREF_X, defaultX), p.getInt(PREF_Y, defaultY))
+  }
+
+  private fun savePosition(x: Int, y: Int) {
+    prefs().edit().putInt(PREF_X, x).putInt(PREF_Y, y).apply()
+  }
+
+  private fun loadMinimized(): Boolean = prefs().getBoolean(PREF_MINIMIZED, false)
+
+  private fun saveMinimized(value: Boolean) {
+    prefs().edit().putBoolean(PREF_MINIMIZED, value).apply()
+  }
+
   private fun showOverlay() {
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     val inflater = getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater
     overlayView = inflater.inflate(R.layout.overlay_floating, null)
+
+    val (startX, startY) = loadPosition()
+    minimized = loadMinimized()
 
     val params = WindowManager.LayoutParams(
       WindowManager.LayoutParams.WRAP_CONTENT,
@@ -88,46 +116,163 @@ class OverlayService : Service() {
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
       else
         @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
       PixelFormat.TRANSLUCENT
     )
     params.gravity = Gravity.TOP or Gravity.START
-    params.x = 100
-    params.y = 200
+    params.x = startX
+    params.y = startY
+    layoutParams = params
 
+    setupTouchHandling(params)
+    setupActions()
+
+    windowManager?.addView(overlayView, params)
+    applyMinimizedState()
+    updateOverlayContent()
+  }
+
+  private fun setupActions() {
+    overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.setOnClickListener {
+      val action = if (TrackingState.isRunning) ACTION_STOP else ACTION_START
+      val intent = Intent(this, TrackingService::class.java).setAction(action)
+      startService(intent)
+      // estado muda async; refresh rápido
+      handler.postDelayed({ updateOverlayContent() }, 400)
+      handler.postDelayed({ updateOverlayContent() }, 1200)
+    }
+
+    overlayView?.findViewById<Button>(R.id.overlay_btn_open)?.setOnClickListener {
+      openApp()
+    }
+
+    overlayView?.findViewById<TextView>(R.id.overlay_btn_minimize)?.setOnClickListener {
+      minimized = true
+      saveMinimized(true)
+      applyMinimizedState()
+    }
+  }
+
+  private fun setupTouchHandling(params: WindowManager.LayoutParams) {
+    val slopPx = (6 * resources.displayMetrics.density)
     overlayView?.setOnTouchListener(object : View.OnTouchListener {
       private var initialX = 0
       private var initialY = 0
       private var initialTouchX = 0f
       private var initialTouchY = 0f
-      override fun onTouch(v: View?, event: MotionEvent): Boolean {
+      private var dragging = false
+
+      override fun onTouch(v: View, event: MotionEvent): Boolean {
         when (event.action) {
           MotionEvent.ACTION_DOWN -> {
             initialX = params.x
             initialY = params.y
             initialTouchX = event.rawX
             initialTouchY = event.rawY
+            dragging = false
             return true
           }
           MotionEvent.ACTION_MOVE -> {
-            params.x = initialX + (event.rawX - initialTouchX).toInt()
-            params.y = initialY + (event.rawY - initialTouchY).toInt()
-            windowManager?.updateViewLayout(overlayView, params)
+            val dx = (event.rawX - initialTouchX).toInt()
+            val dy = (event.rawY - initialTouchY).toInt()
+            if (!dragging && (abs(dx) > slopPx || abs(dy) > slopPx)) {
+              dragging = true
+            }
+            if (dragging) {
+              params.x = initialX + dx
+              params.y = initialY + dy
+              windowManager?.updateViewLayout(overlayView, params)
+            }
+            return true
+          }
+          MotionEvent.ACTION_UP -> {
+            if (dragging) {
+              savePosition(params.x, params.y)
+              return true
+            }
+            // Tap (no drag): dispatch to buttons or handle expand/open
+            val handled = handleTap(event.rawX, event.rawY)
+            if (!handled) v.performClick()
             return true
           }
         }
         return false
       }
     })
+  }
 
-    overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.setOnClickListener {
-      val action = if (TrackingState.isRunning) ACTION_STOP else ACTION_START
-      val intent = Intent(this, TrackingService::class.java).setAction(action)
-      startService(intent)
+  private fun handleTap(rawX: Float, rawY: Float): Boolean {
+    val root = overlayView ?: return false
+
+    if (minimized) {
+      // Tap no bubble minimizado expande
+      minimized = false
+      saveMinimized(false)
+      applyMinimizedState()
+      updateOverlayContent()
+      return true
     }
 
-    windowManager?.addView(overlayView, params)
-    updateOverlayContent()
+    // Verifica botões do modo expandido (touch foi consumido pelo root listener)
+    val toggle = root.findViewById<Button>(R.id.overlay_btn_toggle)
+    val open = root.findViewById<Button>(R.id.overlay_btn_open)
+    val minimize = root.findViewById<TextView>(R.id.overlay_btn_minimize)
+
+    if (isInside(rawX, rawY, toggle)) {
+      toggle.performClick()
+      return true
+    }
+    if (isInside(rawX, rawY, open)) {
+      open.performClick()
+      return true
+    }
+    if (isInside(rawX, rawY, minimize)) {
+      minimize.performClick()
+      return true
+    }
+
+    // Tap no corpo do card abre o app
+    openApp()
+    return true
+  }
+
+  private fun isInside(rawX: Float, rawY: Float, view: View?): Boolean {
+    if (view == null || view.visibility != View.VISIBLE) return false
+    val rect = Rect()
+    view.getGlobalVisibleRect(rect)
+    // pequena folga para toque
+    val pad = (6 * resources.displayMetrics.density).toInt()
+    rect.inset(-pad, -pad)
+    return rect.contains(rawX.toInt(), rawY.toInt())
+  }
+
+  private fun applyMinimizedState() {
+    overlayView?.findViewById<View>(R.id.overlay_expanded)?.visibility =
+      if (minimized) View.GONE else View.VISIBLE
+    overlayView?.findViewById<View>(R.id.overlay_minimized)?.visibility =
+      if (minimized) View.VISIBLE else View.GONE
+  }
+
+  private fun openApp() {
+    try {
+      // Deep link para a aba de rastreio; scheme configurado em app.json (tanquecheio).
+      val uri = android.net.Uri.parse("tanquecheio:///rastrear")
+      val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        setPackage(packageName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      }
+      startActivity(intent)
+    } catch (e: Exception) {
+      Log.w(TAG, "Falha ao abrir app pelo overlay (deep link), tentando launcher", e)
+      try {
+        val fallback = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        if (fallback != null) startActivity(fallback)
+      } catch (e2: Exception) {
+        Log.w(TAG, "Falha ao abrir app pelo overlay", e2)
+      }
+    }
   }
 
   private fun removeOverlay() {
@@ -208,6 +353,8 @@ class OverlayService : Service() {
   }
 
   private fun updateOverlayContent() {
+    val root = overlayView ?: return
+
     var liters = 0.0
     var capacity = 11.6
     var reserve = 1.5
@@ -220,11 +367,16 @@ class OverlayService : Service() {
       capacity = snapshot.capacityLiters
       reserve = snapshot.reserveThresholdLiters
       kmEst = if (snapshot.consumptionKmPerLiter > 0) liters * snapshot.consumptionKmPerLiter else 0.0
-      String.format("⛽ %.1f L (~%.0f km)", liters, kmEst).replace('.', ',')
+      String.format("~%.1f L  (~%.0f km)", liters, kmEst).replace('.', ',')
     } catch (_: Exception) {
-      "⛽ --"
+      "-- L"
     }
-    overlayView?.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+    val fuelShort = try {
+      String.format("%.1f L", liters).replace('.', ',')
+    } catch (_: Exception) {
+      "-- L"
+    }
+
     val speedKmh = if (TrackingState.isRunning && TrackingState.currentSpeedMps >= 0) {
       TrackingState.currentSpeedMps * 3.6
     } else {
@@ -235,20 +387,35 @@ class OverlayService : Service() {
     } else {
       "0 km/h"
     }
-    overlayView?.findViewById<TextView>(R.id.overlay_speed)?.text = speedText
-    overlayView?.findViewById<ImageView>(R.id.overlay_gauge_fuel)
+
+    val distanceKm = TrackingState.distanceMeters / 1000.0
+    val tripText = String.format("Trecho: %.2f km", distanceKm).replace('.', ',')
+    val isRunning = TrackingState.isRunning
+
+    root.findViewById<TextView>(R.id.overlay_fuel)?.text = fuelText
+    root.findViewById<TextView>(R.id.overlay_speed)?.text = speedText
+    root.findViewById<TextView>(R.id.overlay_trip)?.text = tripText
+    root.findViewById<TextView>(R.id.overlay_status)?.apply {
+      text = if (isRunning) "GRAVANDO" else "PARADO"
+      setTextColor(if (isRunning) 0xFF4ADE80.toInt() else 0xFF9CA3AF.toInt())
+    }
+
+    root.findViewById<ImageView>(R.id.overlay_gauge_fuel)
       ?.setImageBitmap(GaugeBitmaps.createFuelGaugeBitmap(liters, capacity, reserve))
-    overlayView?.findViewById<ImageView>(R.id.overlay_gauge_speed)
+    root.findViewById<ImageView>(R.id.overlay_gauge_speed)
       ?.setImageBitmap(GaugeBitmaps.createSpeedGaugeBitmap(speedKmh, 160))
-    overlayView?.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
-      if (TrackingState.isRunning) "Parar" else "Iniciar"
+    root.findViewById<Button>(R.id.overlay_btn_toggle)?.text =
+      if (isRunning) "Parar" else "Iniciar"
+
+    // bolha minimizada: 1 métrica (velocidade, mais útil em navegação)
+    root.findViewById<TextView>(R.id.overlay_mini_speed)?.text = speedText
   }
 
   private fun buildNotification(): Notification {
     return NotificationCompat.Builder(this, OVERLAY_CHANNEL_ID)
-      .setContentTitle("TanqueCheio Moto")
-      .setContentText("Overlay ativo")
-      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle("TanqueCheio")
+      .setContentText("Overlay ativo sobre outros apps")
+      .setSmallIcon(android.R.drawable.ic_menu_compass)
       .setOngoing(true)
       .build()
   }

@@ -1,3 +1,19 @@
+export type VehicleType = 'moto' | 'carro' | 'outro';
+
+export type Vehicle = {
+  id: string;
+  name: string;
+  type: VehicleType | string;
+  tankCapacityLiters: number;
+  initialKmPerLiter: number;
+  reserveThresholdLiters: number;
+  consumptionOverrideKmPerLiter: number | null;
+  calibrationWindow: number;
+  minCalibrationDistanceKm: number;
+  odometerInitialMeters: number;
+  isDefault: boolean;
+};
+
 export type Settings = {
   /** Capacidade do tanque em litros (manual da Kansas 150 = 11,6). */
   tankCapacityLiters: number;
@@ -47,6 +63,8 @@ export type Refuel = {
   odometerMeters: number | null;
   /** Valor total pago (R$). null/undefined = não informado (registros antigos). */
   totalCost?: number | null;
+  /** ID do veículo associado (preenchido a partir da migração M5). */
+  vehicleId?: string | null;
 };
 
 export type TankAdjustment = {

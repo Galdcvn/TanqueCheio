@@ -19,7 +19,7 @@ private const val TAG = "TanqueTracking"
  */
 object TrackingStore {
   const val DB_NAME = "tanque.db"
-  const val DB_VERSION = 5
+  const val DB_VERSION = 6
 
   @Volatile
   private var helper: TankDbHelper? = null
@@ -57,8 +57,29 @@ class TankDbHelper(context: Context) :
   override fun onCreate(db: SQLiteDatabase) {
     db.execSQL(
       """
+      CREATE TABLE IF NOT EXISTS vehicles (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'moto',
+        tank_capacity_liters REAL NOT NULL DEFAULT 11.6,
+        initial_km_per_liter REAL NOT NULL DEFAULT 31,
+        reserve_threshold_liters REAL NOT NULL DEFAULT 1.5,
+        consumption_override_km_per_liter REAL,
+        calibration_window INTEGER NOT NULL DEFAULT 5,
+        min_calibration_distance_km REAL NOT NULL DEFAULT 50,
+        odometer_initial_meters REAL NOT NULL DEFAULT 0,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+      """.trimIndent()
+    )
+    db.execSQL(
+      """
       CREATE TABLE IF NOT EXISTS trips (
         id TEXT PRIMARY KEY NOT NULL,
+        vehicle_id TEXT,
         started_at INTEGER NOT NULL,
         ended_at INTEGER,
         distance_meters REAL NOT NULL DEFAULT 0,
@@ -95,6 +116,7 @@ class TankDbHelper(context: Context) :
       """
       CREATE TABLE IF NOT EXISTS refuels (
         id TEXT PRIMARY KEY NOT NULL,
+        vehicle_id TEXT,
         created_at INTEGER NOT NULL,
         liters REAL NOT NULL,
         is_full INTEGER NOT NULL DEFAULT 0,
@@ -110,6 +132,7 @@ class TankDbHelper(context: Context) :
       """
       CREATE TABLE IF NOT EXISTS manual_distances (
         id TEXT PRIMARY KEY NOT NULL,
+        vehicle_id TEXT,
         created_at INTEGER NOT NULL,
         meters REAL NOT NULL,
         odometer_meters REAL,
@@ -123,6 +146,7 @@ class TankDbHelper(context: Context) :
       """
       CREATE TABLE IF NOT EXISTS tank_adjustments (
         id TEXT PRIMARY KEY NOT NULL,
+        vehicle_id TEXT,
         created_at INTEGER NOT NULL,
         liters_set REAL NOT NULL,
         odometer_meters REAL,
@@ -189,11 +213,131 @@ class TankDbHelper(context: Context) :
     if (oldVersion < 5) {
       db.execSQL("ALTER TABLE refuels ADD COLUMN total_cost REAL")
     }
+
+    // v5 -> v6: multi-veículo. Cria tabela de veículos, associa registros
+    // existentes ao "Veículo 1" (migração segura, sem perda de histórico) e
+    // marca como ativo/padrão.
+    if (oldVersion < 6) {
+      db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS vehicles (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          type TEXT NOT NULL DEFAULT 'moto',
+          tank_capacity_liters REAL NOT NULL DEFAULT 11.6,
+          initial_km_per_liter REAL NOT NULL DEFAULT 31,
+          reserve_threshold_liters REAL NOT NULL DEFAULT 1.5,
+          consumption_override_km_per_liter REAL,
+          calibration_window INTEGER NOT NULL DEFAULT 5,
+          min_calibration_distance_km REAL NOT NULL DEFAULT 50,
+          odometer_initial_meters REAL NOT NULL DEFAULT 0,
+          is_default INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          deleted_at INTEGER,
+          synced INTEGER NOT NULL DEFAULT 0
+        )
+        """.trimIndent()
+      )
+
+      listOf("trips", "refuels", "manual_distances", "tank_adjustments").forEach { table ->
+        db.execSQL("ALTER TABLE $table ADD COLUMN vehicle_id TEXT")
+      }
+
+      val now = System.currentTimeMillis()
+      val vehicleId = "v_default"
+
+      fun getLegacySetting(key: String, fallback: String): String {
+        db.rawQuery("SELECT value FROM settings WHERE key = ?", arrayOf(key)).use { c ->
+          return if (c.moveToFirst() && c.getString(0) != null) c.getString(0) else fallback
+        }
+      }
+      fun getLegacyDouble(key: String, fallback: Double): Double =
+        getLegacySetting(key, fallback.toString()).toDoubleOrNull() ?: fallback
+      fun getLegacyInt(key: String, fallback: Int): Int =
+        getLegacySetting(key, fallback.toString()).toIntOrNull() ?: fallback
+
+      val tank = getLegacyDouble("tankCapacityLiters", 11.6)
+      val initial = getLegacyDouble("initialKmPerLiter", 31.0)
+      val reserve = getLegacyDouble("reserveThresholdLiters", 1.5)
+      val overrideRaw = getLegacySetting("consumptionOverrideKmPerLiter", "")
+      val override = overrideRaw.toDoubleOrNull()
+      val calibWindow = getLegacyInt("calibrationWindow", 5)
+      val minDist = getLegacyDouble("minCalibrationDistanceKm", 50.0)
+
+      val cv = ContentValues().apply {
+        put("id", vehicleId)
+        put("name", "Veículo 1")
+        put("type", "moto")
+        put("tank_capacity_liters", tank)
+        put("initial_km_per_liter", initial)
+        put("reserve_threshold_liters", reserve)
+        if (override == null) putNull("consumption_override_km_per_liter") else put("consumption_override_km_per_liter", override)
+        put("calibration_window", calibWindow)
+        put("min_calibration_distance_km", minDist)
+        put("odometer_initial_meters", 0.0)
+        put("is_default", 1)
+        put("updated_at", now)
+        put("synced", 0)
+      }
+      db.insertWithOnConflict("vehicles", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+
+      listOf("trips", "refuels", "manual_distances", "tank_adjustments").forEach { table ->
+        db.execSQL("UPDATE $table SET vehicle_id = ? WHERE vehicle_id IS NULL", arrayOf(vehicleId))
+      }
+
+      val activeCv = ContentValues().apply {
+        put("key", "activeVehicleId")
+        put("value", vehicleId)
+        put("updated_at", now)
+        put("synced", 0)
+      }
+      db.insertWithOnConflict("settings", null, activeCv, SQLiteDatabase.CONFLICT_IGNORE)
+    }
   }
 
-  fun createTrip(id: String, startedAt: Long, source: String) {
+  fun activeVehicleId(): String {
+    val explicit = getSetting("activeVehicleId")
+    if (!explicit.isNullOrBlank()) return explicit
+    ensureDefaultVehicle()
+    val fromDb = readableDatabase.rawQuery(
+      "SELECT id FROM vehicles WHERE deleted_at IS NULL ORDER BY is_default DESC, updated_at DESC LIMIT 1",
+      null
+    ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    val resolved = fromDb ?: "v_default"
+    setSetting("activeVehicleId", resolved)
+    return resolved
+  }
+
+  fun ensureDefaultVehicle() {
+    val exists = readableDatabase.rawQuery(
+      "SELECT COUNT(*) FROM vehicles WHERE deleted_at IS NULL", null
+    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    if (exists > 0) return
+    val now = System.currentTimeMillis()
+    val cv = ContentValues().apply {
+      put("id", "v_default")
+      put("name", "Veículo 1")
+      put("type", "moto")
+      put("tank_capacity_liters", getSetting("tankCapacityLiters")?.toDoubleOrNull() ?: 11.6)
+      put("initial_km_per_liter", getSetting("initialKmPerLiter")?.toDoubleOrNull() ?: 31.0)
+      put("reserve_threshold_liters", getSetting("reserveThresholdLiters")?.toDoubleOrNull() ?: 1.5)
+      val ov = getSetting("consumptionOverrideKmPerLiter")?.toDoubleOrNull()
+      if (ov == null) putNull("consumption_override_km_per_liter") else put("consumption_override_km_per_liter", ov)
+      put("calibration_window", getSetting("calibrationWindow")?.toIntOrNull() ?: 5)
+      put("min_calibration_distance_km", getSetting("minCalibrationDistanceKm")?.toDoubleOrNull() ?: 50.0)
+      put("odometer_initial_meters", 0.0)
+      put("is_default", 1)
+      put("updated_at", now)
+      put("synced", 0)
+    }
+    writableDatabase.insertWithOnConflict("vehicles", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+  }
+
+  fun createTrip(id: String, startedAt: Long, source: String, vehicleId: String? = null) {
+    val vid = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val cv = ContentValues().apply {
       put("id", id)
+      put("vehicle_id", vid)
       put("started_at", startedAt)
       put("source", source)
       put("updated_at", System.currentTimeMillis())
@@ -274,18 +418,19 @@ class TankDbHelper(context: Context) :
     )
   }
 
-  fun listTrips(limit: Int): List<Map<String, Any?>> {
+  fun listTrips(limit: Int, vehicleId: String? = null): List<Map<String, Any?>> {
     val out = mutableListOf<Map<String, Any?>>()
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
       """
       SELECT id, started_at, ended_at, distance_meters, accepted_points,
              rejected_points, source, estimated_meters, gap_events
       FROM trips
-      WHERE deleted_at IS NULL
+      WHERE deleted_at IS NULL AND vehicle_id = ?
       ORDER BY started_at DESC
       LIMIT ?
       """.trimIndent(),
-      arrayOf(limit.toString())
+      arrayOf(id, limit.toString())
     ).use { c ->
       while (c.moveToNext()) {
         out.add(
@@ -334,44 +479,52 @@ class TankDbHelper(context: Context) :
 
   /**
    * Odometro do app: distancia medida pelo GPS + distancias informadas a mao.
-   *
-   * O servico grava o agregado do trecho a cada 5 pontos aceitos. Entre um flush
-   * e outro, `distance_meters` no banco fica atrasado. Somar direto os dois
-   * contaria a parcela ja persistida duas vezes, entao subtraimos o que ja foi
-   * gravado.
-   *
-   * As entradas manuais entram SOMADAS, nunca como substituto do GPS: se fossem
-   * um novo zero, todo o historico de combustivel anterior seria invalidado.
+   * Filtrado por veículo (ativo por padrão).
    */
-  fun odometerMeters(): Double {
+  fun odometerMeters(vehicleId: String? = null): Double {
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val persisted = readableDatabase.rawQuery(
-      "SELECT COALESCE(SUM(distance_meters), 0) FROM trips WHERE deleted_at IS NULL",
-      null
+      "SELECT COALESCE(SUM(distance_meters), 0) FROM trips WHERE deleted_at IS NULL AND vehicle_id = ?",
+      arrayOf(id)
     ).use { c ->
       if (c.moveToFirst()) c.getDouble(0) else 0.0
     }
+    val runningForVehicle = TrackingState.isRunning && (TrackingState.vehicleId == null || TrackingState.vehicleId == id)
     val gpsMeters =
-      if (TrackingState.isRunning) {
+      if (runningForVehicle) {
         persisted + maxOf(0.0, TrackingState.distanceMeters - TrackingState.lastFlushedDistance)
       } else {
         persisted
       }
-    return gpsMeters + manualDistanceMeters()
+    val initial = getVehicleInitialOdometer(id)
+    return initial + gpsMeters + manualDistanceMeters(id)
   }
 
   /** So o que o GPS mediu. Usado para mostrar as duas parcelas na UI. */
-  fun gpsDistanceMeters(): Double {
+  fun gpsDistanceMeters(vehicleId: String? = null): Double {
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val persisted = readableDatabase.rawQuery(
-      "SELECT COALESCE(SUM(distance_meters), 0) FROM trips WHERE deleted_at IS NULL",
-      null
+      "SELECT COALESCE(SUM(distance_meters), 0) FROM trips WHERE deleted_at IS NULL AND vehicle_id = ?",
+      arrayOf(id)
     ).use { c ->
       if (c.moveToFirst()) c.getDouble(0) else 0.0
     }
-    if (!TrackingState.isRunning) return persisted
+    val runningForVehicle = TrackingState.isRunning && (TrackingState.vehicleId == null || TrackingState.vehicleId == id)
+    if (!runningForVehicle) return persisted
     return persisted + maxOf(0.0, TrackingState.distanceMeters - TrackingState.lastFlushedDistance)
   }
 
-  fun totalDistanceMeters(): Double = odometerMeters()
+  fun totalDistanceMeters(vehicleId: String? = null): Double = odometerMeters(vehicleId)
+
+  private fun getVehicleInitialOdometer(vehicleId: String): Double {
+    readableDatabase.rawQuery(
+      "SELECT odometer_initial_meters FROM vehicles WHERE id = ? AND deleted_at IS NULL LIMIT 1",
+      arrayOf(vehicleId)
+    ).use { c ->
+      if (c.moveToFirst()) return c.getDouble(0)
+    }
+    return 0.0
+  }
 
   fun getRefuel(id: String): Map<String, Any?>? {
     readableDatabase.rawQuery(
@@ -429,6 +582,159 @@ class TankDbHelper(context: Context) :
     writableDatabase.execSQL("UPDATE $table SET synced = 1 WHERE synced = 0")
   }
 
+  fun listVehicles(): List<Map<String, Any?>> {
+    ensureDefaultVehicle()
+    val out = mutableListOf<Map<String, Any?>>()
+    readableDatabase.rawQuery(
+      """
+      SELECT id, name, type, tank_capacity_liters, initial_km_per_liter, reserve_threshold_liters,
+             consumption_override_km_per_liter, calibration_window, min_calibration_distance_km,
+             odometer_initial_meters, is_default
+      FROM vehicles
+      WHERE deleted_at IS NULL
+      ORDER BY is_default DESC, updated_at DESC
+      """.trimIndent(),
+      null
+    ).use { c ->
+      while (c.moveToNext()) {
+        out.add(vehicleRow(c))
+      }
+    }
+    return out
+  }
+
+  fun getVehicle(id: String): Map<String, Any?>? {
+    readableDatabase.rawQuery(
+      """
+      SELECT id, name, type, tank_capacity_liters, initial_km_per_liter, reserve_threshold_liters,
+             consumption_override_km_per_liter, calibration_window, min_calibration_distance_km,
+             odometer_initial_meters, is_default
+      FROM vehicles WHERE id = ? AND deleted_at IS NULL LIMIT 1
+      """.trimIndent(),
+      arrayOf(id)
+    ).use { c ->
+      if (!c.moveToFirst()) return null
+      return vehicleRow(c)
+    }
+  }
+
+  fun getActiveVehicle(): Map<String, Any?>? {
+    val id = activeVehicleId()
+    return getVehicle(id) ?: listVehicles().firstOrNull()
+  }
+
+  fun setActiveVehicle(id: String) {
+    val exists = getVehicle(id) ?: throw IllegalArgumentException("vehicle not found: $id")
+    setSetting("activeVehicleId", exists["id"] as String)
+  }
+
+  fun createVehicle(
+    id: String,
+    name: String,
+    type: String,
+    tankCapacityLiters: Double,
+    initialKmPerLiter: Double,
+    reserveThresholdLiters: Double,
+    consumptionOverrideKmPerLiter: Double?,
+    calibrationWindow: Int,
+    minCalibrationDistanceKm: Double,
+    odometerInitialMeters: Double,
+    isDefault: Boolean
+  ): Map<String, Any?> {
+    val now = System.currentTimeMillis()
+    if (isDefault) clearDefaultVehicle()
+    val cv = ContentValues().apply {
+      put("id", id)
+      put("name", name)
+      put("type", type)
+      put("tank_capacity_liters", tankCapacityLiters)
+      put("initial_km_per_liter", initialKmPerLiter)
+      put("reserve_threshold_liters", reserveThresholdLiters)
+      if (consumptionOverrideKmPerLiter == null) putNull("consumption_override_km_per_liter") else put("consumption_override_km_per_liter", consumptionOverrideKmPerLiter)
+      put("calibration_window", calibrationWindow)
+      put("min_calibration_distance_km", minCalibrationDistanceKm)
+      put("odometer_initial_meters", odometerInitialMeters)
+      put("is_default", if (isDefault) 1 else 0)
+      put("updated_at", now)
+      put("synced", 0)
+    }
+    writableDatabase.insertWithOnConflict("vehicles", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    if (isDefault) setSetting("activeVehicleId", id)
+    return getVehicle(id)!!
+  }
+
+  fun updateVehicle(
+    id: String,
+    name: String,
+    type: String,
+    tankCapacityLiters: Double,
+    initialKmPerLiter: Double,
+    reserveThresholdLiters: Double,
+    consumptionOverrideKmPerLiter: Double?,
+    calibrationWindow: Int,
+    minCalibrationDistanceKm: Double,
+    odometerInitialMeters: Double,
+    isDefault: Boolean
+  ): Map<String, Any?> {
+    if (isDefault) clearDefaultVehicle()
+    val cv = ContentValues().apply {
+      put("name", name)
+      put("type", type)
+      put("tank_capacity_liters", tankCapacityLiters)
+      put("initial_km_per_liter", initialKmPerLiter)
+      put("reserve_threshold_liters", reserveThresholdLiters)
+      if (consumptionOverrideKmPerLiter == null) putNull("consumption_override_km_per_liter") else put("consumption_override_km_per_liter", consumptionOverrideKmPerLiter)
+      put("calibration_window", calibrationWindow)
+      put("min_calibration_distance_km", minCalibrationDistanceKm)
+      put("odometer_initial_meters", odometerInitialMeters)
+      put("is_default", if (isDefault) 1 else 0)
+      put("updated_at", System.currentTimeMillis())
+      put("synced", 0)
+    }
+    writableDatabase.update("vehicles", cv, "id = ?", arrayOf(id))
+    if (isDefault) setSetting("activeVehicleId", id)
+    return getVehicle(id) ?: throw IllegalArgumentException("vehicle not found: $id")
+  }
+
+  fun deleteVehicle(id: String) {
+    val active = activeVehicleId()
+    val cv = ContentValues().apply {
+      put("deleted_at", System.currentTimeMillis())
+      put("updated_at", System.currentTimeMillis())
+      put("synced", 0)
+    }
+    writableDatabase.update("vehicles", cv, "id = ?", arrayOf(id))
+    if (active == id) {
+      val next = listVehicles().firstOrNull()?.get("id") as? String
+      if (next != null) setSetting("activeVehicleId", next)
+    }
+  }
+
+  private fun clearDefaultVehicle() {
+    val cv = ContentValues().apply {
+      put("is_default", 0)
+      put("updated_at", System.currentTimeMillis())
+      put("synced", 0)
+    }
+    writableDatabase.update("vehicles", cv, "deleted_at IS NULL", null)
+  }
+
+  private fun vehicleRow(c: android.database.Cursor): Map<String, Any?> {
+    return mapOf(
+      "id" to c.getString(0),
+      "name" to c.getString(1),
+      "type" to c.getString(2),
+      "tankCapacityLiters" to c.getDouble(3),
+      "initialKmPerLiter" to c.getDouble(4),
+      "reserveThresholdLiters" to c.getDouble(5),
+      "consumptionOverrideKmPerLiter" to if (c.isNull(6)) null else c.getDouble(6),
+      "calibrationWindow" to c.getInt(7),
+      "minCalibrationDistanceKm" to c.getDouble(8),
+      "odometerInitialMeters" to c.getDouble(9),
+      "isDefault" to (c.getInt(10) == 1)
+    )
+  }
+
   fun getSetting(key: String): String? {
     readableDatabase.rawQuery(
       "SELECT value FROM settings WHERE key = ?", arrayOf(key)
@@ -461,11 +767,14 @@ class TankDbHelper(context: Context) :
     liters: Double,
     isFull: Boolean,
     odometerMeters: Double,
-    totalCost: Double?
+    totalCost: Double?,
+    vehicleId: String? = null
   ) {
     val now = System.currentTimeMillis()
+    val vid = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val cv = ContentValues().apply {
       put("id", id)
+      put("vehicle_id", vid)
       put("created_at", createdAt)
       put("liters", liters)
       put("is_full", if (isFull) 1 else 0)
@@ -477,15 +786,16 @@ class TankDbHelper(context: Context) :
     writableDatabase.insertWithOnConflict("refuels", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
   }
 
-  fun listRefuels(limit: Int): List<Map<String, Any?>> {
+  fun listRefuels(limit: Int, vehicleId: String? = null): List<Map<String, Any?>> {
     val out = mutableListOf<Map<String, Any?>>()
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
       """
-      SELECT id, created_at, liters, is_full, odometer_meters, total_cost
-      FROM refuels WHERE deleted_at IS NULL
+      SELECT id, created_at, liters, is_full, odometer_meters, total_cost, vehicle_id
+      FROM refuels WHERE deleted_at IS NULL AND vehicle_id = ?
       ORDER BY created_at DESC LIMIT ?
       """.trimIndent(),
-      arrayOf(limit.toString())
+      arrayOf(id, limit.toString())
     ).use { c ->
       while (c.moveToNext()) {
         out.add(
@@ -495,7 +805,8 @@ class TankDbHelper(context: Context) :
             "liters" to c.getDouble(2),
             "isFull" to (c.getInt(3) == 1),
             "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4),
-            "totalCost" to if (c.isNull(5)) null else c.getDouble(5)
+            "totalCost" to if (c.isNull(5)) null else c.getDouble(5),
+            "vehicleId" to c.getString(6)
           )
         )
       }
@@ -507,11 +818,14 @@ class TankDbHelper(context: Context) :
     id: String,
     createdAt: Long,
     meters: Double,
-    odometerMeters: Double
+    odometerMeters: Double,
+    vehicleId: String? = null
   ) {
     val now = System.currentTimeMillis()
+    val vid = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val cv = ContentValues().apply {
       put("id", id)
+      put("vehicle_id", vid)
       put("created_at", createdAt)
       put("meters", meters)
       put("odometer_meters", odometerMeters)
@@ -523,15 +837,16 @@ class TankDbHelper(context: Context) :
     )
   }
 
-  fun listManualDistances(limit: Int): List<Map<String, Any?>> {
+  fun listManualDistances(limit: Int, vehicleId: String? = null): List<Map<String, Any?>> {
     val out = mutableListOf<Map<String, Any?>>()
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
       """
       SELECT id, created_at, meters, odometer_meters
-      FROM manual_distances WHERE deleted_at IS NULL
+      FROM manual_distances WHERE deleted_at IS NULL AND vehicle_id = ?
       ORDER BY created_at DESC LIMIT ?
       """.trimIndent(),
-      arrayOf(limit.toString())
+      arrayOf(id, limit.toString())
     ).use { c ->
       while (c.moveToNext()) {
         out.add(
@@ -576,10 +891,11 @@ class TankDbHelper(context: Context) :
     writableDatabase.update("manual_distances", cv, "id = ?", arrayOf(id))
   }
 
-  fun manualDistanceMeters(): Double {
+  fun manualDistanceMeters(vehicleId: String? = null): Double {
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
-      "SELECT COALESCE(SUM(meters), 0) FROM manual_distances WHERE deleted_at IS NULL",
-      null
+      "SELECT COALESCE(SUM(meters), 0) FROM manual_distances WHERE deleted_at IS NULL AND vehicle_id = ?",
+      arrayOf(id)
     ).use { c ->
       return if (c.moveToFirst()) c.getDouble(0) else 0.0
     }
@@ -589,11 +905,14 @@ class TankDbHelper(context: Context) :
     id: String,
     createdAt: Long,
     litersSet: Double,
-    odometerMeters: Double
+    odometerMeters: Double,
+    vehicleId: String? = null
   ) {
     val now = System.currentTimeMillis()
+    val vid = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     val cv = ContentValues().apply {
       put("id", id)
+      put("vehicle_id", vid)
       put("created_at", createdAt)
       put("liters_set", litersSet)
       put("odometer_meters", odometerMeters)
@@ -605,15 +924,16 @@ class TankDbHelper(context: Context) :
     )
   }
 
-  fun listAdjustments(limit: Int): List<Map<String, Any?>> {
+  fun listAdjustments(limit: Int, vehicleId: String? = null): List<Map<String, Any?>> {
     val out = mutableListOf<Map<String, Any?>>()
+    val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
       """
       SELECT id, created_at, liters_set, odometer_meters
-      FROM tank_adjustments WHERE deleted_at IS NULL
+      FROM tank_adjustments WHERE deleted_at IS NULL AND vehicle_id = ?
       ORDER BY created_at DESC LIMIT ?
       """.trimIndent(),
-      arrayOf(limit.toString())
+      arrayOf(id, limit.toString())
     ).use { c ->
       while (c.moveToNext()) {
         out.add(

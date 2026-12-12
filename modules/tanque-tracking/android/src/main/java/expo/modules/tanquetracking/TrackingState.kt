@@ -19,6 +19,8 @@ object TrackingState {
 
   @Volatile var tripId: String? = null
 
+  @Volatile var vehicleId: String? = null
+
   @Volatile var startedAt: Long = 0L
 
   @Volatile var distanceMeters: Double = 0.0
@@ -49,9 +51,10 @@ object TrackingState {
 
   @Volatile var lastError: String? = null
 
-  fun beginTrip(): String {
+  fun beginTrip(vehicleId: String? = null): String {
     val id = UUID.randomUUID().toString()
     tripId = id
+    this.vehicleId = vehicleId
     startedAt = System.currentTimeMillis()
     distanceMeters = 0.0
     lastFlushedDistance = 0.0
@@ -68,6 +71,7 @@ object TrackingState {
   fun endTrip() {
     isRunning = false
     tripId = null
+    vehicleId = null
     startedAt = 0L
     distanceMeters = 0.0
     lastFlushedDistance = 0.0
@@ -88,6 +92,7 @@ object TrackingState {
   fun toMap(): Map<String, Any?> = mapOf(
     "isRunning" to isRunning,
     "tripId" to tripId,
+    "vehicleId" to vehicleId,
     "startedAt" to if (isRunning) startedAt else null,
     "distanceMeters" to distanceMeters,
     "acceptedPoints" to acceptedPoints,

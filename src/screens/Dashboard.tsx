@@ -28,6 +28,7 @@ export default function Dashboard() {
     gpsOdometerMeters,
     dashboard,
     suggestion,
+    activeVehicle,
     setNotice,
     addRefuel,
     addAdjustment,
@@ -165,7 +166,7 @@ export default function Dashboard() {
 
   return (
     <View style={styles.wrap}>
-      <Card title="Painel">
+      <Card title={activeVehicle?.name ? `Painel • ${activeVehicle.name}` : 'Painel'}>
         {trackingStatus.isRunning ? (
           <View style={styles.gaugeRow}>
             <View style={styles.gaugeCell}>
@@ -298,6 +299,17 @@ export default function Dashboard() {
           variant="ghost"
           compact
           onPress={() => router.push('/historico')}
+        />
+      </Card>
+
+      <Card title="Modo Dirigir">
+        <Text style={styles.hint}>
+          Use o TanqueCheio por cima do Waze/Google Maps para ver consumo e velocidade enquanto navega.
+        </Text>
+        <Button
+          label="Abrir Modo Dirigir"
+          onPress={() => router.push('/rastrear')}
+          testID="open-drive-mode"
         />
       </Card>
 

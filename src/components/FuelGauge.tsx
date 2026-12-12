@@ -6,7 +6,7 @@ import type { Dashboard } from '../fuel/types';
 import { color, spacing } from '../theme';
 
 /**
- * Medidor de combustivel em arco, no estilo painel de moto.
+ * Medidor de combustivel em arco, no estilo painel de veículo.
  *
  * O arco vai de 180 graus (tanque vazio, a esquerda) a 0 graus (tanque cheio, a
  * direita). A agulha aponta para o nivel atual, o preenchimento acompanha a

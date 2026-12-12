@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MotoTanqueCheio",
+    "name": "TanqueCheio",
     "slug": "MotoTanqueCheio",
     "version": "1.0.0",
     "orientation": "default",
@@ -48,7 +48,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Permite registrar a distância da moto mesmo com o app fechado."
+          "locationAlwaysAndWhenInUsePermission": "Permite registrar a distância do veículo mesmo com o app fechado."
         }
       ],
       "expo-router"
