@@ -184,6 +184,7 @@ export default function VeiculosScreen() {
               value={editName}
               onChangeText={setEditName}
               accessibilityLabel="Nome do veículo"
+              keyboardType="default"
             />
             <View style={styles.row}>
               <Button label="Salvar" variant="primary" onPress={handleSaveEdit} />

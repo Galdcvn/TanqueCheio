@@ -12,6 +12,7 @@ type TextFieldProps = {
   accessibilityLabel?: string;
   style?: StyleProp<TextStyle>;
   testID?: string;
+  keyboardType?: 'decimal-pad' | 'default' | 'name-phone-pad' | 'number-pad';
 };
 
 /**
@@ -28,6 +29,7 @@ export function TextField({
   accessibilityLabel,
   style,
   testID,
+  keyboardType,
 }: TextFieldProps) {
   const input = (
     <TextInput
@@ -36,7 +38,7 @@ export function TextField({
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={color.textFaint}
-      keyboardType="decimal-pad"
+      keyboardType={keyboardType ?? 'decimal-pad'}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
     />
