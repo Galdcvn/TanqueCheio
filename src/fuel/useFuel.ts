@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import { effectiveOdometer, estimate, initialState, replay, suggestCapacity } from './engine';
-import type { Dashboard, ManualDistance, Refuel, Settings, TankAdjustment } from './types';
+import type { Dashboard, ManualDistance, Refuel, Settings, TankAdjustment, Vehicle } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
 const SETTING_KEYS = {
@@ -78,6 +78,8 @@ export function useFuel() {
   const [noticeId, setNoticeId] = useState(0);
   const [loading, setLoading] = useState(true);
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(true);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [activeVehicle, setActiveVehicleState] = useState<Vehicle | null>(null);
   /**
    * `noticeId` existe para o toast poder repetir uma mensagem identica. Como o
    * texto sozinho nao muda quando a pessoa repete a mesma acao (dois toques em
@@ -94,13 +96,15 @@ export function useFuel() {
 
   const reload = useCallback(async () => {
     try {
-      const [r, a, md, stats, s, onboardingRaw] = await Promise.all([
+      const [r, a, md, stats, s, onboardingRaw, vehiclesList, active] = await Promise.all([
         TanqueTracking.listRefuels(200),
         TanqueTracking.listAdjustments(200),
         TanqueTracking.listManualDistances(500),
         TanqueTracking.getStats(),
         loadSettings(),
         TanqueTracking.getSetting(ONBOARDING_KEY),
+        TanqueTracking.listVehicles().catch(() => []),
+        TanqueTracking.getActiveVehicle().catch(() => null),
       ]);
       setRefuels(r);
       setAdjustments(a);
@@ -108,6 +112,8 @@ export function useFuel() {
       setGpsOdometerMeters(stats.gpsDistanceMeters);
       setManualTotalMeters(stats.manualDistanceMeters);
       setSettings(s);
+      setVehicles((vehiclesList as Vehicle[]) ?? []);
+      setActiveVehicleState((active as Vehicle | null) ?? null);
 
       // Migração suave: usuário existente (já tem dados/config alterada) não vê onboarding.
       const hasAnyData = r.length > 0 || a.length > 0 || md.length > 0 || (stats.totalDistanceMeters ?? 0) > 0;
@@ -184,8 +190,10 @@ export function useFuel() {
    * mesmo que o Kotlin lê no alerta de reserva, então os dois lados concordam.
    */
   const odometerMeters = useMemo(
-    () => effectiveOdometer(gpsOdometerMeters, manualDistances),
-    [gpsOdometerMeters, manualDistances]
+    () =>
+      Math.max(0, activeVehicle?.odometerInitialMeters ?? 0) +
+      effectiveOdometer(gpsOdometerMeters, manualDistances),
+    [activeVehicle?.odometerInitialMeters, gpsOdometerMeters, manualDistances]
   );
 
   const capacityWarning = useMemo(() => {
@@ -400,10 +408,27 @@ export function useFuel() {
           return TanqueTracking.setSetting(SETTING_KEYS[key], String(v));
         })
       );
+      // O veiculo ativo guarda os mesmos numeros: manter os dois em sync evita
+      // que a troca de veiculo sobrescreva um ajuste feito na tela de calibracao.
+      if (activeVehicle?.id) {
+        await TanqueTracking.updateVehicle({
+          id: activeVehicle.id,
+          name: activeVehicle.name,
+          type: String(activeVehicle.type || 'moto'),
+          tankCapacityLiters: next.tankCapacityLiters,
+          initialKmPerLiter: next.initialKmPerLiter,
+          reserveThresholdLiters: next.reserveThresholdLiters,
+          consumptionOverrideKmPerLiter: next.consumptionOverrideKmPerLiter,
+          calibrationWindow: next.calibrationWindow,
+          minCalibrationDistanceKm: next.minCalibrationDistanceKm,
+          odometerInitialMeters: activeVehicle.odometerInitialMeters ?? 0,
+          isDefault: !!activeVehicle.isDefault,
+        }).catch(() => null);
+      }
       setNotice('Configurações salvas.');
       await reload();
     },
-    [reload, settings]
+    [activeVehicle, reload, settings]
   );
 
   /**
@@ -444,6 +469,108 @@ export function useFuel() {
     [saveSettings, setNotice]
   );
 
+  const setActiveVehicle = useCallback(
+    async (vehicleId: string) => {
+      await TanqueTracking.setActiveVehicle(vehicleId);
+      const active = (await TanqueTracking.getActiveVehicle().catch(() => null)) as Vehicle | null;
+      if (active) {
+        const patch: Partial<Settings> = {
+          tankCapacityLiters: active.tankCapacityLiters,
+          initialKmPerLiter: active.initialKmPerLiter,
+          reserveThresholdLiters: active.reserveThresholdLiters,
+          consumptionOverrideKmPerLiter: active.consumptionOverrideKmPerLiter ?? null,
+          calibrationWindow: active.calibrationWindow,
+          minCalibrationDistanceKm: active.minCalibrationDistanceKm,
+        };
+        await Promise.all(
+          (Object.keys(SETTING_KEYS) as (keyof Settings)[]).map((key) => {
+            const v = patch[key];
+            if (isNullable(key)) {
+              return TanqueTracking.setSetting(
+                SETTING_KEYS[key],
+                v == null || !Number.isFinite(v) || v <= 0 ? '' : String(v)
+              );
+            }
+            return TanqueTracking.setSetting(SETTING_KEYS[key], String(v));
+          })
+        );
+      }
+      await reload();
+    },
+    [reload]
+  );
+
+  const createVehicle = useCallback(
+    async (input: Omit<Vehicle, 'id'>) => {
+      const row = await TanqueTracking.createVehicle({
+        name: input.name,
+        type: String(input.type || 'moto'),
+        tankCapacityLiters: input.tankCapacityLiters,
+        initialKmPerLiter: input.initialKmPerLiter,
+        reserveThresholdLiters: input.reserveThresholdLiters,
+        consumptionOverrideKmPerLiter: input.consumptionOverrideKmPerLiter ?? null,
+        calibrationWindow: input.calibrationWindow,
+        minCalibrationDistanceKm: input.minCalibrationDistanceKm,
+        odometerInitialMeters: input.odometerInitialMeters ?? 0,
+        isDefault: !!input.isDefault,
+      });
+      await reload();
+      return row as unknown as Vehicle;
+    },
+    [reload]
+  );
+
+  const updateVehicle = useCallback(
+    async (vehicle: Vehicle) => {
+      const row = await TanqueTracking.updateVehicle({
+        id: vehicle.id,
+        name: vehicle.name,
+        type: String(vehicle.type || 'moto'),
+        tankCapacityLiters: vehicle.tankCapacityLiters,
+        initialKmPerLiter: vehicle.initialKmPerLiter,
+        reserveThresholdLiters: vehicle.reserveThresholdLiters,
+        consumptionOverrideKmPerLiter: vehicle.consumptionOverrideKmPerLiter ?? null,
+        calibrationWindow: vehicle.calibrationWindow,
+        minCalibrationDistanceKm: vehicle.minCalibrationDistanceKm,
+        odometerInitialMeters: vehicle.odometerInitialMeters ?? 0,
+        isDefault: !!vehicle.isDefault,
+      });
+      if (activeVehicle?.id === vehicle.id) {
+        const patch: Partial<Settings> = {
+          tankCapacityLiters: vehicle.tankCapacityLiters,
+          initialKmPerLiter: vehicle.initialKmPerLiter,
+          reserveThresholdLiters: vehicle.reserveThresholdLiters,
+          consumptionOverrideKmPerLiter: vehicle.consumptionOverrideKmPerLiter ?? null,
+          calibrationWindow: vehicle.calibrationWindow,
+          minCalibrationDistanceKm: vehicle.minCalibrationDistanceKm,
+        };
+        await Promise.all(
+          (Object.keys(SETTING_KEYS) as (keyof Settings)[]).map((key) => {
+            const v = patch[key];
+            if (isNullable(key)) {
+              return TanqueTracking.setSetting(
+                SETTING_KEYS[key],
+                v == null || !Number.isFinite(v) || v <= 0 ? '' : String(v)
+              );
+            }
+            return TanqueTracking.setSetting(SETTING_KEYS[key], String(v));
+          })
+        );
+      }
+      await reload();
+      return row as unknown as Vehicle;
+    },
+    [activeVehicle?.id, reload]
+  );
+
+  const removeVehicle = useCallback(
+    async (id: string) => {
+      await TanqueTracking.deleteVehicle(id);
+      await reload();
+    },
+    [reload]
+  );
+
   return {
     loading,
     onboardingCompleted,
@@ -459,6 +586,8 @@ export function useFuel() {
     suggestion,
     notice,
     noticeId,
+    vehicles,
+    activeVehicle,
     setNotice,
     addRefuel,
     addAdjustment,
@@ -471,6 +600,10 @@ export function useFuel() {
     acceptSuggestion,
     dismissSuggestion,
     completeOnboarding,
+    setActiveVehicle,
+    createVehicle,
+    updateVehicle,
+    removeVehicle,
     reload,
   };
 }

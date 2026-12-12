@@ -92,6 +92,42 @@ export default function Onboarding() {
         initialKmPerLiter,
         reserveThresholdLiters,
       });
+      // Cria/atualiza o veículo padrão com os valores informados (migração suave).
+      try {
+        const { default: TanqueTracking } = await import('../../modules/tanque-tracking/src/TanqueTrackingModule');
+        const active = await TanqueTracking.getActiveVehicle().catch(() => null);
+        const name = type === 'moto' ? 'Minha moto' : type === 'carro' ? 'Meu carro' : 'Meu veículo';
+        if (active?.id) {
+          await TanqueTracking.updateVehicle({
+            id: active.id,
+            name: active.name || name,
+            type,
+            tankCapacityLiters,
+            initialKmPerLiter,
+            reserveThresholdLiters,
+            consumptionOverrideKmPerLiter: null,
+            calibrationWindow: 5,
+            minCalibrationDistanceKm: 50,
+            odometerInitialMeters: 0,
+            isDefault: true,
+          });
+        } else {
+          await TanqueTracking.createVehicle({
+            name,
+            type,
+            tankCapacityLiters,
+            initialKmPerLiter,
+            reserveThresholdLiters,
+            consumptionOverrideKmPerLiter: null,
+            calibrationWindow: 5,
+            minCalibrationDistanceKm: 50,
+            odometerInitialMeters: 0,
+            isDefault: true,
+          });
+        }
+      } catch {
+        // onboarding já foi salvo nas settings; veículo pode ser criado depois
+      }
     } finally {
       setSaving(false);
     }

@@ -5,6 +5,8 @@ export type TrackingStatus = {
   isRunning: boolean;
   /** UUID do trecho em andamento (null se parado). */
   tripId: string | null;
+  /** Veículo ativo do trecho em andamento. */
+  vehicleId?: string | null;
   /** epoch ms do início do trecho em andamento. */
   startedAt: number | null;
   /** Metros acumulados no trecho em andamento. */
@@ -94,4 +96,20 @@ export type DeletableTable = 'trips' | 'refuels' | 'tank_adjustments' | 'manual_
 export type FuelStatus = {
   litersRemaining: number;
   kmEstimated: number;
+};
+
+export type VehicleType = 'moto' | 'carro' | 'outro';
+
+export type VehicleRow = {
+  id: string;
+  name: string;
+  type: VehicleType | string;
+  tankCapacityLiters: number;
+  initialKmPerLiter: number;
+  reserveThresholdLiters: number;
+  consumptionOverrideKmPerLiter: number | null;
+  calibrationWindow: number;
+  minCalibrationDistanceKm: number;
+  odometerInitialMeters: number;
+  isDefault: boolean;
 };

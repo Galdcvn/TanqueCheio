@@ -22,6 +22,36 @@ declare class TanqueTrackingNativeModule extends NativeModule<TanqueTrackingModu
   getStats(): Promise<TrackingStats>;
   getFuelStatus(): Promise<FuelStatus>;
 
+  listVehicles(): Promise<import('./TanqueTracking.types').VehicleRow[]>;
+  getActiveVehicle(): Promise<import('./TanqueTracking.types').VehicleRow | null>;
+  setActiveVehicle(id: string): Promise<import('./TanqueTracking.types').VehicleRow | null>;
+  createVehicle(params: {
+    name: string;
+    type: string;
+    tankCapacityLiters: number;
+    initialKmPerLiter: number;
+    reserveThresholdLiters: number;
+    consumptionOverrideKmPerLiter: number | null;
+    calibrationWindow: number;
+    minCalibrationDistanceKm: number;
+    odometerInitialMeters: number;
+    isDefault: boolean;
+  }): Promise<import('./TanqueTracking.types').VehicleRow>;
+  updateVehicle(params: {
+    id: string;
+    name: string;
+    type: string;
+    tankCapacityLiters: number;
+    initialKmPerLiter: number;
+    reserveThresholdLiters: number;
+    consumptionOverrideKmPerLiter: number | null;
+    calibrationWindow: number;
+    minCalibrationDistanceKm: number;
+    odometerInitialMeters: number;
+    isDefault: boolean;
+  }): Promise<import('./TanqueTracking.types').VehicleRow>;
+  deleteVehicle(id: string): Promise<void>;
+
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
 

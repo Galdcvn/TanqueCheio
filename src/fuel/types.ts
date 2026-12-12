@@ -1,3 +1,19 @@
+export type VehicleType = 'moto' | 'carro' | 'outro';
+
+export type Vehicle = {
+  id: string;
+  name: string;
+  type: VehicleType | string;
+  tankCapacityLiters: number;
+  initialKmPerLiter: number;
+  reserveThresholdLiters: number;
+  consumptionOverrideKmPerLiter: number | null;
+  calibrationWindow: number;
+  minCalibrationDistanceKm: number;
+  odometerInitialMeters: number;
+  isDefault: boolean;
+};
+
 export type Settings = {
   /** Capacidade do tanque em litros (manual da Kansas 150 = 11,6). */
   tankCapacityLiters: number;

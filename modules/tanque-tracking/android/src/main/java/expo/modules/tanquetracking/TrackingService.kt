@@ -190,9 +190,10 @@ class TrackingService : Service() {
       startForeground(NOTIFICATION_ID, notification)
     }
 
-    val tripId = TrackingState.beginTrip()
+    val vehicleId = db.activeVehicleId()
+    val tripId = TrackingState.beginTrip(vehicleId)
     pendingPoints = 0
-    db.createTrip(tripId, TrackingState.startedAt, sourceKind)
+    db.createTrip(tripId, TrackingState.startedAt, sourceKind, vehicleId)
     TrackingBus.emitStatus()
     TrackingWidgetProvider.updateAllWidgets(this)
 

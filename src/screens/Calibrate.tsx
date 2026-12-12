@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import TanqueTracking from '../../modules/tanque-tracking';
 import { useFuel } from '../fuel/FuelContext';
 import { parseDecimal } from '../fuel/format';
-import { color, spacing } from '../theme';
+import type { Vehicle } from '../fuel/types';
+import { color, radius, spacing } from '../theme';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { TextField } from '../components/ui/TextField';
@@ -16,7 +17,7 @@ import { TextField } from '../components/ui/TextField';
  * trechos validos.
  */
 export default function Calibrate() {
-  const { state, dashboard, addRefuel, settings, setConsumptionOverride } = useFuel();
+  const { state, dashboard, addRefuel, settings, setConsumptionOverride, vehicles, activeVehicle, setActiveVehicle, createVehicle, updateVehicle, removeVehicle, reload } = useFuel();
   const [liters, setLiters] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [calibFactor, setCalibFactor] = useState('1,0');
@@ -51,8 +52,103 @@ export default function Calibrate() {
 
   const suggest = km > 0 && v0(liters) > 0 ? km / v0(liters) : null;
 
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<'moto' | 'carro' | 'outro'>('moto');
+
+  const saveNewVehicle = async () => {
+    const name = newName.trim() || (newType === 'moto' ? 'Minha moto' : newType === 'carro' ? 'Meu carro' : 'Meu veículo');
+    await createVehicle({
+      name,
+      type: newType,
+      tankCapacityLiters: newType === 'carro' ? 50 : 11.6,
+      initialKmPerLiter: newType === 'carro' ? 11 : 31,
+      reserveThresholdLiters: newType === 'carro' ? 5 : 1.5,
+      consumptionOverrideKmPerLiter: null,
+      calibrationWindow: 5,
+      minCalibrationDistanceKm: 50,
+      odometerInitialMeters: 0,
+      isDefault: vehicles.length === 0,
+    });
+    setNewName('');
+    await reload();
+  };
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+
+  const onRename = (v: Vehicle) => {
+    setEditingId(v.id);
+    setEditingName(v.name);
+  };
+
+  const saveRename = async (v: Vehicle) => {
+    const name = editingName.trim();
+    if (!name) return;
+    await updateVehicle({ ...v, name });
+    setEditingId(null);
+    setEditingName('');
+  };
+
   return (
     <View style={styles.wrap}>
+      <Card title="Veículos">
+        <Text style={styles.text}>Selecione o veículo ativo. Rastreamento, odômetro e cálculos usam o veículo ativo.</Text>
+        {vehicles.length === 0 ? <Text style={styles.hint}>Nenhum veículo cadastrado ainda.</Text> : null}
+        {vehicles.map((v) => {
+          const selected = activeVehicle?.id === v.id;
+          return (
+            <Pressable
+              key={v.id}
+              style={[styles.vehicleRow, selected && styles.vehicleRowSelected]}
+              onPress={() => void setActiveVehicle(v.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Selecionar veículo ${v.name}`}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.vehicleName}>{selected ? '● ' : '○ '}{v.name}</Text>
+                <Text style={styles.hint}>{String(v.type)} • {v.tankCapacityLiters} L • {v.initialKmPerLiter} km/L</Text>
+              </View>
+              {editingId === v.id ? (
+                <View style={{ flex: 1, gap: 6 }}>
+                  <TextField value={editingName} onChangeText={setEditingName} placeholder="Nome do veículo" />
+                  <View style={styles.row}>
+                    <Button label="Salvar" variant="ghost" compact onPress={() => void saveRename(v)} />
+                    <Button label="Cancelar" variant="ghost" compact onPress={() => { setEditingId(null); setEditingName(''); }} />
+                  </View>
+                </View>
+              ) : (
+                <Button label="Renomear" variant="ghost" compact onPress={() => onRename(v)} />
+              )}
+              {!v.isDefault ? (
+                <Button
+                  label="Excluir"
+                  variant="ghost"
+                  compact
+                  onPress={() => {
+                    Alert.alert('Excluir veículo', `Excluir "${v.name}"? Os registros existentes ficam no banco, mas não aparecerão na seleção atual.`, [
+                      { text: 'Cancelar', style: 'cancel' },
+                      { text: 'Excluir', style: 'destructive', onPress: () => void removeVehicle(v.id) },
+                    ]);
+                  }}
+                />
+              ) : null}
+            </Pressable>
+          );
+        })}
+
+        <View style={styles.block}>
+          <Text style={styles.text}>Adicionar veículo</Text>
+          <View style={styles.row}>
+            {(['moto', 'carro', 'outro'] as const).map((t) => (
+              <Pressable key={t} style={[styles.typeChip, newType === t && styles.typeChipSelected]} onPress={() => setNewType(t)}>
+                <Text style={[styles.typeChipText, newType === t && styles.typeChipTextSelected]}>{t}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextField value={newName} onChangeText={setNewName} placeholder="Nome/apelido (ex.: CG 160)" accessibilityLabel="Nome do veículo" />
+          <Button label="Adicionar veículo" onPress={() => void saveNewVehicle()} variant="ghost" />
+        </View>
+      </Card>
       <Card title="Calibrar consumo">
         <Text style={styles.text}>Abasteceu até encher?{informe(km)}</Text>
         <Text style={styles.text}>
@@ -191,7 +287,14 @@ const styles = StyleSheet.create({
   text: { color: color.textBody, fontSize: 14, lineHeight: 20 },
   hint: { color: color.textMuted, fontSize: 12, lineHeight: 17 },
   error: { color: color.bad, fontSize: 13 },
-  row: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+  row: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', flexWrap: 'wrap' },
   field: { flex: 1 },
   block: { gap: spacing.sm },
+  vehicleRow: { gap: spacing.xs, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  vehicleRowSelected: { backgroundColor: color.surfaceAlt, borderRadius: radius.md, paddingHorizontal: spacing.sm },
+  vehicleName: { color: color.text, fontSize: 14, fontWeight: '700' },
+  typeChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: 999, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceAlt },
+  typeChipSelected: { borderColor: color.accent, backgroundColor: '#1e2f4a' },
+  typeChipText: { color: color.textMuted, fontSize: 12, fontWeight: '700' },
+  typeChipTextSelected: { color: color.text },
 });

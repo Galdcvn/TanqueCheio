@@ -26,10 +26,12 @@ import {
 import type { PermissionStep } from '../permissions';
 import { fmtKm, fmtSpeedKmh } from '../fuel/format';
 import { useTracking } from '../tracking/useTracking';
+import { useFuel } from '../fuel/FuelContext';
 import { color, radius, spacing } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { Sheet } from '../components/ui/Sheet';
 import { TextField } from '../components/ui/TextField';
 import {
   buildRouteUrl,
@@ -80,6 +82,7 @@ function stepAction(step: PermissionStep): (() => Promise<void> | void) | null {
 
 export default function TrackerScreen() {
   const { status, busy, start, stop, refresh } = useTracking();
+  const { activeVehicle, vehicles, setActiveVehicle } = useFuel();
   const [steps, setSteps] = useState<PermissionStep[]>([]);
   const [loadingPerms, setLoadingPerms] = useState(true);
   const [destination, setDestination] = useState('');
@@ -95,6 +98,7 @@ export default function TrackerScreen() {
     }
   });
   const [driveBusy, setDriveBusy] = useState(false);
+  const [vehicleSheet, setVehicleSheet] = useState(false);
 
   /**
    * Relógio próprio de 1s. O evento `onStatusChange` só chega a cada ponto GPS
@@ -598,6 +602,21 @@ export default function TrackerScreen() {
         </Text>
         {status.isRunning ? <Text style={styles.activeDrive}>Modo dirigir ativo</Text> : null}
 
+        {/*
+          Veículo do trecho. O rastreio grava no odômetro do veículo escolhido,
+          então trocar aqui evita que a viagem da moto entre na conta do carro.
+        */}
+        <Pressable
+          style={styles.vehiclePicker}
+          onPress={() => setVehicleSheet(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Veículo ativo: ${activeVehicle?.name ?? 'nenhum'}. Trocar`}
+          testID="drive-vehicle-picker"
+        >
+          <Text style={styles.muted}>Veículo</Text>
+          <Text style={styles.vehiclePickerValue}>{activeVehicle?.name ?? 'Selecionar'}</Text>
+        </Pressable>
+
         <TextField
           value={destination}
           onChangeText={setDestination}
@@ -852,6 +871,39 @@ export default function TrackerScreen() {
       ) : null}
 
       <Button label="Atualizar estado" variant="ghost" onPress={refresh} />
+
+      <Sheet visible={vehicleSheet} title="Trocar veículo" onClose={() => setVehicleSheet(false)}>
+        <Text style={styles.textBody}>
+          Selecione o veículo do rastreamento. Odômetro e consumo passam a contar para ele.
+        </Text>
+        {vehicles.map((v) => {
+          const selected = activeVehicle?.id === v.id;
+          return (
+            <Pressable
+              key={v.id}
+              style={[styles.vehicleSelect, selected && styles.vehicleSelectActive]}
+              onPress={() => {
+                void setActiveVehicle(v.id);
+                setVehicleSheet(false);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Usar ${v.name}`}
+              disabled={status.isRunning && !selected}
+            >
+              <Text style={styles.vehicleSelectName}>{selected ? '● ' : '○ '}{v.name}</Text>
+              <Text style={styles.muted}>
+                {String(v.type)} • {v.tankCapacityLiters} L • {v.initialKmPerLiter} km/L
+              </Text>
+            </Pressable>
+          );
+        })}
+        {vehicles.length === 0 ? (
+          <Text style={styles.muted}>Nenhum veículo cadastrado. Crie um em Calibrar.</Text>
+        ) : null}
+        {status.isRunning ? (
+          <Text style={styles.warnHint}>Pare o rastreamento antes de trocar de veículo.</Text>
+        ) : null}
+      </Sheet>
     </View>
   );
 }
@@ -967,6 +1019,30 @@ const styles = StyleSheet.create({
     borderColor: color.border,
   },
   historyActionText: { color: color.textBody, fontSize: 15, fontWeight: '700' },
+  vehiclePicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  vehiclePickerValue: { color: color.text, fontSize: 15, fontWeight: '700' },
+  vehicleSelect: {
+    gap: 2,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  vehicleSelectActive: { borderColor: color.accent },
+  vehicleSelectName: { color: color.text, fontSize: 15, fontWeight: '700' },
   step: { gap: spacing.xs, paddingVertical: spacing.sm },
   stepLabel: { fontSize: 13, fontWeight: '600' },
   ok: { color: color.good },
