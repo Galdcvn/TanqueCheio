@@ -28,6 +28,7 @@ export default function Dashboard() {
     gpsOdometerMeters,
     dashboard,
     suggestion,
+    activeVehicle,
     setNotice,
     addRefuel,
     addAdjustment,
@@ -165,7 +166,7 @@ export default function Dashboard() {
 
   return (
     <View style={styles.wrap}>
-      <Card title="Painel">
+      <Card title={activeVehicle?.name ? `Painel • ${activeVehicle.name}` : 'Painel'}>
         {trackingStatus.isRunning ? (
           <View style={styles.gaugeRow}>
             <View style={styles.gaugeCell}>
