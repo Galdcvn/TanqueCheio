@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -9,10 +10,13 @@ import {
   View,
 } from 'react-native';
 
+import TanqueTracking from '../../modules/tanque-tracking';
 
 import {
   getPermissionSteps,
   isAndroid,
+  openAppNotificationSettings,
+  openAppSettings,
   openBatteryOptimizationSettings,
   openLocationSettings,
   requestBackground,
@@ -26,14 +30,55 @@ import { color, radius, spacing } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { TextField } from '../components/ui/TextField';
+import {
+  buildRouteUrl,
+  isNavigationApp,
+  NAVIGATION_APPS,
+  navigationAppLabel,
+  type NavigationApp,
+} from '../navigation/routeLinks';
 
 /** Abaixo disso nao ha trecho a perder, entao o dialogo de parada e ruido. */
 const CONFIRM_STOP_METERS = 100;
+const LAST_NAV_APP_KEY = 'drive.lastNavApp';
+
+function stepAction(step: PermissionStep): (() => Promise<void> | void) | null {
+  if (step.granted) return null;
+  switch (step.key) {
+    case 'foreground':
+      return async () => {
+        await requestForeground();
+      };
+    case 'background':
+      return async () => {
+        await requestBackground();
+      };
+    case 'services':
+      return openLocationSettings;
+    case 'notifications':
+      return async () => {
+        await requestNotifications();
+      };
+    default:
+      return null;
+  }
+}
 
 export default function TrackerScreen() {
   const { status, busy, start, stop, refresh } = useTracking();
   const [steps, setSteps] = useState<PermissionStep[]>([]);
   const [loadingPerms, setLoadingPerms] = useState(true);
+  const [destination, setDestination] = useState('');
+  const [navApp, setNavApp] = useState<NavigationApp>('google_maps');
+  const [overlayGranted, setOverlayGranted] = useState(() => {
+    try {
+      return TanqueTracking.hasOverlayPermission();
+    } catch {
+      return false;
+    }
+  });
+  const [driveBusy, setDriveBusy] = useState(false);
 
   /**
    * Relógio próprio de 1s. O evento `onStatusChange` só chega a cada ponto GPS
@@ -62,8 +107,17 @@ export default function TrackerScreen() {
     setLoadingPerms(false);
   }, []);
 
+  const refreshOverlay = useCallback(() => {
+    try {
+      setOverlayGranted(TanqueTracking.hasOverlayPermission());
+    } catch {
+      setOverlayGranted(false);
+    }
+  }, []);
+
   useEffect(() => {
     void reloadPerms();
+    refreshOverlay();
     // Enquanto parado nao faz sentido consultar permissao a cada 2s: o app fica
     // acordado, e o usuario nao mudou nada. So enquanto ha gravacao em curso a
     // tela precisa se atualizar sozinha (a reserva vaza permissao de localizacao
@@ -71,9 +125,25 @@ export default function TrackerScreen() {
     if (!status.isRunning) return;
     const unsub = setInterval(() => {
       void reloadPerms();
+      refreshOverlay();
     }, 2000);
     return () => clearInterval(unsub);
-  }, [reloadPerms, status.isRunning]);
+  }, [reloadPerms, refreshOverlay, status.isRunning]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const saved = await TanqueTracking.getSetting(LAST_NAV_APP_KEY);
+        if (!cancelled && isNavigationApp(saved)) setNavApp(saved);
+      } catch {
+        // sem persistência disponível: usa padrão
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const km = status.distanceMeters / 1000;
   const missing = steps.filter((s) => !s.granted);
@@ -120,6 +190,160 @@ export default function TrackerScreen() {
     Vibration.vibrate([0, 60, 120, 60, 120, 60]);
   }, [status.lastError]);
 
+  const ensureTrackingReady = useCallback(async (): Promise<boolean> => {
+    const currentSteps = await getPermissionSteps();
+    setSteps(currentSteps);
+    const missingNow = currentSteps.filter((s) => !s.granted);
+    if (missingNow.length === 0) return true;
+
+    const first = missingNow[0];
+    const action = stepAction(first);
+    Alert.alert(
+      'Ajuste necessário antes de dirigir',
+      `${first.label}: ${first.explanation}`,
+      [
+        { text: 'Agora não', style: 'cancel' },
+        ...(action
+          ? [
+              {
+                text: first.actionLabel ?? 'Ajustar',
+                onPress: () => {
+                  void (async () => {
+                    await action();
+                    // dá tempo do sistema aplicar (especialmente notificações)
+                    setTimeout(() => void reloadPerms(), 800);
+                  })();
+                },
+              },
+            ]
+          : []),
+        ...(first.key === 'background'
+          ? [
+              {
+                text: 'Abrir configurações do app',
+                onPress: () => {
+                  void openAppSettings();
+                },
+              },
+            ]
+          : []),
+        ...(first.key === 'notifications'
+          ? [
+              {
+                text: 'Config. de notificações',
+                onPress: () => {
+                  void openAppNotificationSettings();
+                },
+              },
+            ]
+          : []),
+      ]
+    );
+    return false;
+  }, [reloadPerms]);
+
+  const ensureOverlay = useCallback(async (): Promise<boolean> => {
+    let granted = false;
+    try {
+      granted = TanqueTracking.hasOverlayPermission();
+      setOverlayGranted(granted);
+    } catch {
+      granted = false;
+    }
+    if (!granted) {
+      // Aviso não-bloqueante: o checklist na tela já indica overlay ausente.
+      // Não bloqueia a navegação.
+      return false;
+    }
+    try {
+      await TanqueTracking.startOverlay();
+      return true;
+    } catch (e) {
+      // Falha ao iniciar não deve impedir a navegação.
+      console.warn('[drive] overlay start failed', e);
+      return false;
+    }
+  }, []);
+
+  const openNavigation = useCallback(
+    async (dest: string, app: NavigationApp): Promise<boolean> => {
+      const url = buildRouteUrl(app, { destination: dest.trim() });
+      try {
+        // canOpenURL pode retornar false por visibilidade de pacote no Android;
+        // tentamos abrir mesmo assim e tratamos o erro real.
+        const supported = await Linking.canOpenURL(url).catch(() => false);
+        if (!supported) {
+          // tenta abrir mesmo assim (especialmente geo:/https)
+          try {
+            await Linking.openURL(url);
+          } catch {
+            Alert.alert(
+              'App de navegação não encontrado',
+              `${navigationAppLabel(app)} não pôde ser aberto. Tente "Outro app" ou instale o app de navegação.`
+            );
+            return false;
+          }
+        } else {
+          await Linking.openURL(url);
+        }
+        void TanqueTracking.setSetting(LAST_NAV_APP_KEY, app).catch(() => {});
+        return true;
+      } catch (e) {
+        Alert.alert(
+          'Não foi possível abrir o mapa',
+          e instanceof Error ? e.message : 'Verifique se o app de navegação está instalado.'
+        );
+        return false;
+      }
+    },
+    []
+  );
+
+  const startDriveMode = useCallback(async () => {
+    const dest = destination.trim();
+    if (!dest) {
+      Alert.alert('Destino vazio', 'Informe um destino para traçar a rota.');
+      return;
+    }
+    setDriveBusy(true);
+    try {
+      const ready = await ensureTrackingReady();
+      if (!ready) return;
+
+      if (!status.isRunning) {
+        Vibration.vibrate(35);
+        await start();
+        // aguarda um pouco para o service subir; start() já espera, mas reforça estado
+        await new Promise((r) => setTimeout(r, 300));
+      }
+
+      await ensureOverlay();
+      await openNavigation(dest, navApp);
+      refreshOverlay();
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [destination, ensureOverlay, ensureTrackingReady, navApp, openNavigation, refreshOverlay, start, status.isRunning]);
+
+  const openMapOnly = useCallback(async () => {
+    const dest = destination.trim();
+    if (!dest) {
+      Alert.alert('Destino vazio', 'Informe um destino para abrir o mapa.');
+      return;
+    }
+    setDriveBusy(true);
+    try {
+      await openNavigation(dest, navApp);
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [destination, navApp, openNavigation]);
+
+  const driveChecklist = [
+    { key: 'tracking', label: 'Rastreamento', ok: status.isRunning },
+    { key: 'overlay', label: 'Overlay sobre o mapa', ok: overlayGranted },
+    { key: 'perms', label: 'Permissões do GPS', ok: missing.length === 0 },
+  ];
 
   // Sem ScrollView aqui: cada rota ja rola dentro de <ScreenScroll>, e dois
   // ScrollViews na mesma direcao aninhados fazem o de dentro nao rolar.
@@ -220,6 +444,84 @@ export default function TrackerScreen() {
             : 'GPS desligado. Toque para começar a gravar.'}
         </Text>
       </View>
+
+      <Card title="Modo Dirigir">
+        <Text style={styles.textBody}>
+          Navegue no Maps/Waze e veja consumo e velocidade do TanqueCheio por cima, ao mesmo tempo.
+          Partida: sua localização atual.
+        </Text>
+        {status.isRunning ? <Text style={styles.activeDrive}>Modo dirigir ativo</Text> : null}
+
+        <TextField
+          value={destination}
+          onChangeText={setDestination}
+          placeholder="Destino (endereço ou lugar)"
+          accessibilityLabel="Destino da navegação"
+          testID="drive-destination"
+        />
+
+        <View style={styles.appPicker}>
+          <Text style={styles.muted}>Abrir com</Text>
+          <View style={styles.appOptions}>
+            {NAVIGATION_APPS.map((app) => {
+              const selected = navApp === app;
+              return (
+                <Pressable
+                  key={app}
+                  style={[styles.appOption, selected && styles.appOptionSelected]}
+                  onPress={() => setNavApp(app)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Selecionar ${navigationAppLabel(app)}`}
+                  accessibilityState={{ selected }}
+                  testID={`drive-app-${app}`}
+                >
+                  <Text style={[styles.appOptionText, selected && styles.appOptionTextSelected]}>
+                    {navigationAppLabel(app)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <Button
+          label={driveBusy ? 'Preparando...' : 'Ir (iniciar e navegar)'}
+          onPress={() => void startDriveMode()}
+          disabled={busy || driveBusy}
+          busy={driveBusy}
+          testID="drive-go"
+          accessibilityHint="Inicia o rastreamento, liga o overlay e abre a navegação"
+        />
+
+        <Button
+          label="Abrir só o mapa"
+          variant="ghost"
+          compact
+          onPress={() => void openMapOnly()}
+          disabled={driveBusy}
+          testID="drive-open-map"
+        />
+
+        <View style={styles.checklist}>
+          {driveChecklist.map((item) => (
+            <Text key={item.key} style={[styles.checkItem, item.ok ? styles.ok : styles.nok]}>
+              {item.ok ? 'OK' : '•'} {item.label}
+            </Text>
+          ))}
+        </View>
+
+        {!overlayGranted ? (
+          <Text style={styles.muted}>
+            Overlay não concedido: o TanqueCheio não vai aparecer por cima do mapa. Você pode conceder em
+            &quot;Overlay (flutuante)&quot; no Painel.
+          </Text>
+        ) : null}
+        {missing.length > 0 ? (
+          <Text style={styles.muted}>
+            Há permissões pendentes. O botão &quot;Ir&quot; vai te guiar para ajustar.
+          </Text>
+        ) : null}
+      </Card>
 
       {isAndroid ? (
         <Card title="Permissões">
@@ -352,6 +654,7 @@ const styles = StyleSheet.create({
   speedHint: { color: color.textFaint, fontSize: 11 },
   meta: { color: color.textBody, fontSize: 13 },
   muted: { color: color.textMuted, fontSize: 12 },
+  textBody: { color: color.textBody, fontSize: 13, lineHeight: 18 },
   errorCard: { backgroundColor: color.surfaceBad, borderWidth: 1, borderColor: color.bad },
   errorText: { color: color.bad, fontSize: 13 },
   signalWarn: {
@@ -376,6 +679,25 @@ const styles = StyleSheet.create({
   recordOff: { backgroundColor: color.surface, borderColor: color.recordIdle },
   recordOn: { backgroundColor: color.recordActive, borderColor: color.bad },
   recordCaption: { color: color.textMuted, fontSize: 13, textAlign: 'center' },
+  appPicker: { gap: spacing.sm },
+  appOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  appOption: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  appOptionSelected: {
+    borderColor: color.accent,
+    backgroundColor: color.surfaceAlt,
+  },
+  appOptionText: { color: color.textMuted, fontSize: 13, fontWeight: '600' },
+  appOptionTextSelected: { color: color.text },
+  checklist: { gap: 4, marginTop: spacing.xs },
+  checkItem: { fontSize: 12, fontWeight: '600' },
+  activeDrive: { color: color.good, fontSize: 12, fontWeight: '700' },
   step: { gap: spacing.xs, paddingVertical: spacing.sm },
   stepLabel: { fontSize: 13, fontWeight: '600' },
   ok: { color: color.good },

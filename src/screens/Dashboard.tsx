@@ -301,6 +301,17 @@ export default function Dashboard() {
         />
       </Card>
 
+      <Card title="Modo Dirigir">
+        <Text style={styles.hint}>
+          Use o TanqueCheio por cima do Waze/Google Maps para ver consumo e velocidade enquanto navega.
+        </Text>
+        <Button
+          label="Abrir Modo Dirigir"
+          onPress={() => router.push('/rastrear')}
+          testID="open-drive-mode"
+        />
+      </Card>
+
       <Card title="Overlay (flutuante)">
         <Text style={styles.hint}>
           Mostra combustível em cima de outros apps e permite ligar/parar o rastreamento.
