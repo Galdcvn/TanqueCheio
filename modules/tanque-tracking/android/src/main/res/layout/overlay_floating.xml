@@ -1,71 +1,169 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/overlay_root"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="10dp"
-    android:background="#CC000000">
+    android:layout_height="wrap_content">
 
+    <!-- Expanded card -->
     <LinearLayout
+        android:id="@+id/overlay_expanded"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:background="@drawable/overlay_bg"
+        android:minWidth="240dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/overlay_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PARADO"
+                android:textColor="#9CA3AF"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
+
+            <TextView
+                android:id="@+id/overlay_btn_minimize"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:gravity="center"
+                android:text="—"
+                android:textColor="#E5E7EB"
+                android:textSize="16sp"
+                android:background="#334155"
+                android:contentDescription="Minimizar overlay" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginTop="6dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center">
+
+                <ImageView
+                    android:id="@+id/overlay_gauge_speed"
+                    android:layout_width="110dp"
+                    android:layout_height="70dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="Velocímetro" />
+
+                <TextView
+                    android:id="@+id/overlay_speed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 km/h"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:gravity="center" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:layout_marginStart="8dp">
+
+                <ImageView
+                    android:id="@+id/overlay_gauge_fuel"
+                    android:layout_width="110dp"
+                    android:layout_height="70dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="Medidor de combustível" />
+
+                <TextView
+                    android:id="@+id/overlay_fuel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="-- L"
+                    android:textColor="#E5E7EB"
+                    android:textSize="12sp"
+                    android:gravity="center" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/overlay_trip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Trecho: 0,00 km"
+            android:textColor="#9CA3AF"
+            android:textSize="11sp"
+            android:gravity="center" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="8dp">
+
+            <Button
+                android:id="@+id/overlay_btn_toggle"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:text="Iniciar"
+                android:textAllCaps="false"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/overlay_btn_open"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:text="Abrir"
+                android:textAllCaps="false"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Toque em Abrir para voltar ao TanqueCheio"
+            android:textColor="#6B7280"
+            android:textSize="9sp"
+            android:gravity="center" />
+    </LinearLayout>
+
+    <!-- Minimized bubble (1 metric) -->
+    <LinearLayout
+        android:id="@+id/overlay_minimized"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center">
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:background="@drawable/overlay_bg"
+        android:gravity="center_vertical"
+        android:visibility="gone">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/overlay_mini_speed"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center">
-
-            <ImageView
-                android:id="@+id/overlay_gauge_fuel"
-                android:layout_width="110dp"
-                android:layout_height="70dp"
-                android:scaleType="fitCenter"
-                android:contentDescription="Medidor de combustível" />
-
-            <TextView
-                android:id="@+id/overlay_fuel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⛽ --"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:gravity="center" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginStart="8dp">
-
-            <ImageView
-                android:id="@+id/overlay_gauge_speed"
-                android:layout_width="110dp"
-                android:layout_height="70dp"
-                android:scaleType="fitCenter"
-                android:contentDescription="Velocímetro" />
-
-            <TextView
-                android:id="@+id/overlay_speed"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0 km/h"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:gravity="center" />
-        </LinearLayout>
+            android:text="0 km/h"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <Button
-        android:id="@+id/overlay_btn_toggle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Iniciar"
-        android:textSize="12sp"
-        android:layout_marginTop="6dp" />
-</LinearLayout>
+</FrameLayout>
