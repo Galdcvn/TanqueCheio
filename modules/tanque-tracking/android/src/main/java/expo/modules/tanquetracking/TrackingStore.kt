@@ -791,7 +791,7 @@ class TankDbHelper(context: Context) :
     val id = if (vehicleId.isNullOrBlank()) activeVehicleId() else vehicleId
     readableDatabase.rawQuery(
       """
-      SELECT id, created_at, liters, is_full, odometer_meters, total_cost
+      SELECT id, created_at, liters, is_full, odometer_meters, total_cost, vehicle_id
       FROM refuels WHERE deleted_at IS NULL AND vehicle_id = ?
       ORDER BY created_at DESC LIMIT ?
       """.trimIndent(),
@@ -805,7 +805,8 @@ class TankDbHelper(context: Context) :
             "liters" to c.getDouble(2),
             "isFull" to (c.getInt(3) == 1),
             "odometerMeters" to if (c.isNull(4)) null else c.getDouble(4),
-            "totalCost" to if (c.isNull(5)) null else c.getDouble(5)
+            "totalCost" to if (c.isNull(5)) null else c.getDouble(5),
+            "vehicleId" to c.getString(6)
           )
         )
       }

@@ -212,6 +212,10 @@ class TanqueTrackingModule : Module() {
       appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit) } ?: emptyList<Any>()
     }
 
+    AsyncFunction("listRefuels") { limit: Int, vehicleId: String? ->
+      appContext.reactContext?.let { TrackingStore.get(it).listRefuels(limit, vehicleId) } ?: emptyList<Any>()
+    }
+
     AsyncFunction("updateRefuel") { id: String, liters: Double, isFull: Boolean, odometerMeters: Double, totalCost: Double? ->
       appContext.reactContext?.let {
         TrackingStore.get(it).updateRefuel(id, liters, isFull, odometerMeters, totalCost)

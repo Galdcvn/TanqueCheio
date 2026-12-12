@@ -62,18 +62,6 @@ declare class TanqueTrackingNativeModule extends NativeModule<TanqueTrackingModu
     totalCost: number | null
   ): Promise<RefuelRow>;
   listRefuels(limit: number): Promise<RefuelRow[]>;
-  getRefuel(id: string): Promise<RefuelRow | null>;
-  updateRefuel(
-    id: string,
-    liters: number,
-    isFull: boolean,
-    odometerMeters: number,
-    totalCost: number | null
-  ): Promise<void>;
-
-  addAdjustment(litersSet: number, odometerMeters: number): Promise<AdjustmentRow>;
-  listAdjustments(limit: number): Promise<AdjustmentRow[]>;
-  getAdjustment(id: string): Promise<AdjustmentRow | null>;
 
   /** Fallback quando o GPS não funciona: soma distância informada à mão. */
   addManualDistance(meters: number, odometerMeters: number): Promise<ManualDistanceRow>;

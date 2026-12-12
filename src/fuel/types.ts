@@ -63,6 +63,8 @@ export type Refuel = {
   odometerMeters: number | null;
   /** Valor total pago (R$). null/undefined = não informado (registros antigos). */
   totalCost?: number | null;
+  /** ID do veículo associado (preenchido a partir da migração M5). */
+  vehicleId?: string | null;
 };
 
 export type TankAdjustment = {

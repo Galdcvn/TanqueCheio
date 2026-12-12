@@ -571,6 +571,75 @@ export function useFuel() {
     [reload]
   );
 
+  // --- Resumo por veículo (filtrado por activeVehicle) ---
+  const vehicleSummary = useMemo(() => {
+    if (!activeVehicle) return null;
+    const vid = activeVehicle.id;
+
+    // Refuels do veículo — filtramos pelo vehicleId do registro, ou caímos de volta
+    // para o veículo ativo quando o dado vier sem vehicleId (migração antiga).
+    const vehicleRefuels = (refuels as Refuel[]).filter((r) => {
+      const rvid = r.vehicleId ?? null;
+      return rvid === vid || (rvid == null && activeVehicle?.id === vid);
+    });
+
+    const totalLiters = vehicleRefuels.reduce((sum, r) => sum + (r.liters ?? 0), 0);
+    const totalCost = vehicleRefuels.reduce((sum, r) => sum + (r.totalCost ?? 0), 0);
+    const totalCostValid = vehicleRefuels.filter((r) => r.totalCost != null && r.totalCost > 0);
+    const avgPricePerLiter = totalCostValid.length > 0
+      ? totalCostValid.reduce((sum, r) => sum + (r.totalCost ?? 0), 0) / totalCostValid.length
+      : 0;
+
+    // Trips do veículo (usando o odômetro efetivo do trip)
+    const vehicleTrips = [] as any[]; // trips virão do stats/listTrips com vehicle_id
+
+    const totalKm = Number((odometerMeters / 1000).toFixed(3));
+    const consumptionKmPerLiter = totalLiters > 0 ? totalKm / totalLiters : 0;
+    const autonomyKm = totalLiters > 0 ? ((dashboard?.litersRemaining ?? 0) * consumptionKmPerLiter) : 0;
+
+    return {
+      vehicleId: vid,
+      vehicleName: activeVehicle.name,
+      totalKm,
+      totalLiters: Number(totalLiters.toFixed(3)),
+      consumptionKmPerLiter: Number(consumptionKmPerLiter.toFixed(2)),
+      autonomyKm: Number(autonomyKm.toFixed(1)),
+      totalCost: Number(totalCost.toFixed(2)),
+      avgPricePerLiter: Number(avgPricePerLiter.toFixed(2)),
+      refuelsCount: vehicleRefuels.length,
+    };
+  }, [activeVehicle, refuels, odometerMeters, dashboard?.litersRemaining, settings]);
+
+  const vehicleSummaryNull = useMemo(() => ({
+    vehicleId: '',
+    vehicleName: '-',
+    totalKm: 0,
+    totalLiters: 0,
+    consumptionKmPerLiter: 0,
+    autonomyKm: 0,
+    totalCost: 0,
+    avgPricePerLiter: 0,
+    refuelsCount: 0,
+  }), [activeVehicle]);
+
+  // Função helper: soma de litros de refuels filtrando por veículo
+  const sumRefuelsLiters = (vehicleId: string | null): number => {
+    const list = (refuels as any[]).filter((r) => r.vehicleId === vehicleId || (r.vehicleId == null && !vehicleId));
+    return list.reduce((sum, r) => sum + (r.liters ?? 0), 0);
+  };
+
+  // Função helper: contagem de refuels do veículo
+  const countRefuels = (vehicleId: string | null): number => {
+    const list = (refuels as any[]).filter((r) => r.vehicleId === vehicleId || (r.vehicleId == null && !vehicleId));
+    return list.length;
+  };
+
+  // Função helper: soma de custo total dos refuels do veículo
+  const sumRefuelsCost = (vehicleId: string | null): number => {
+    const list = (refuels as any[]).filter((r) => r.vehicleId === vehicleId || (r.vehicleId == null && !vehicleId));
+    return list.reduce((sum, r) => sum + (r.totalCost ?? 0), 0);
+  };
+
   return {
     loading,
     onboardingCompleted,
@@ -588,6 +657,7 @@ export function useFuel() {
     noticeId,
     vehicles,
     activeVehicle,
+    vehicleSummary,
     setNotice,
     addRefuel,
     addAdjustment,
