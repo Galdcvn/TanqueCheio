@@ -618,9 +618,10 @@ export default function TrackerScreen() {
         </Pressable>
 
         <TextField
+          label="Destino"
           value={destination}
           onChangeText={setDestination}
-          placeholder="Destino (endereço ou lugar)"
+          placeholder="(endereço ou lugar)"
           accessibilityLabel="Destino da navegação"
           testID="drive-destination"
           keyboardType="default"
