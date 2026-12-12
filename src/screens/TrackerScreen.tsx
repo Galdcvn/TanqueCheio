@@ -641,6 +641,7 @@ export default function TrackerScreen() {
                   placeholder={`Parada ${index + 1}`}
                   accessibilityLabel={`Parada ${index + 1}`}
                   testID={`drive-waypoint-${index}`}
+                  keyboardType="default"
                 />
               </View>
               <Pressable
