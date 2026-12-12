@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FuelProvider } from '../fuel/FuelContext';
 import { Toast } from '../components/ui/Toast';
+import { TrackingKeepAwake } from '../tracking/TrackingKeepAwake';
 import { color } from '../theme';
 
 /**
@@ -18,6 +19,7 @@ export default function RootLayout() {
       <FuelProvider>
         <View style={styles.root}>
           <StatusBar style="light" />
+          <TrackingKeepAwake />
           <Stack
             screenOptions={{
               headerShown: false,

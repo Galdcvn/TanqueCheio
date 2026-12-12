@@ -1,13 +1,15 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import TanqueTracking from '../../../modules/tanque-tracking';
 import type { TripPoint, TripSummary } from '../../../modules/tanque-tracking';
 import { ScreenScroll } from '../../components/ScreenScroll';
+import SpeedChart from '../../components/SpeedChart';
 import { color, spacing } from '../../theme';
 import { fmtAvgSpeedKmh } from '../../fuel/format';
+import { buildSpeedSeries, computeSpeedStats } from '../../tracking/speedStats';
 
 function buildLeafletHtml(points: TripPoint[]): string {
   const coords = points.map((p) => [p.lat, p.lon]);
@@ -70,12 +72,12 @@ export default function TripDetailScreen() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const avgKmh = (() => {
-    if (!trip || trip.endedAt == null) return null;
-    const hours = (trip.endedAt - trip.startedAt) / 3_600_000;
-    if (hours <= 0) return null;
-    return (trip.distanceMeters / 1000) / hours;
-  })();
+  const stats = useMemo(() => {
+    if (!trip) return null;
+    return computeSpeedStats(points, trip.distanceMeters, trip.startedAt, trip.endedAt);
+  }, [points, trip]);
+
+  const series = useMemo(() => buildSpeedSeries(points), [points]);
 
   const html = points.length > 0 ? buildLeafletHtml(points) : buildLeafletHtml([]);
 
@@ -91,9 +93,19 @@ export default function TripDetailScreen() {
       ) : (
         <>
           <Text style={styles.info}>{points.length} pontos • rota no mapa (OSM)</Text>
-          {avgKmh != null ? (
-            <Text style={styles.info}>Vel. média: {fmtAvgSpeedKmh(avgKmh)}</Text>
+          {stats ? (
+            <View style={styles.statsBox}>
+              <Text style={styles.info}>Média geral (com paradas): {fmtAvgSpeedKmh(stats.avgOverallKmh)}</Text>
+              <Text style={styles.info}>Média em movimento: {fmtAvgSpeedKmh(stats.avgMovingKmh)}</Text>
+              <Text style={styles.info}>Mediana (em movimento): {fmtAvgSpeedKmh(stats.medianKmh)}</Text>
+              <Text style={styles.info}>Máxima: {fmtAvgSpeedKmh(stats.maxKmh)}</Text>
+            </View>
           ) : null}
+          <SpeedChart
+            points={series}
+            avgOverallKmh={stats?.avgOverallKmh ?? null}
+            medianKmh={stats?.medianKmh ?? null}
+          />
           <View style={styles.mapWrap}>
             <WebView originWhitelist={['*']} source={{ html }} style={styles.map} />
           </View>
@@ -106,7 +118,8 @@ export default function TripDetailScreen() {
 const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: spacing.sm, padding: spacing.lg },
   muted: { color: color.textMuted, fontSize: 13 },
-  info: { color: color.textBody, fontSize: 13, marginBottom: spacing.sm },
-  mapWrap: { height: 400, borderRadius: 8, overflow: 'hidden' },
+  info: { color: color.textBody, fontSize: 13, marginBottom: spacing.xs },
+  statsBox: { marginBottom: spacing.sm, gap: 2 },
+  mapWrap: { height: 400, borderRadius: 8, overflow: 'hidden', marginTop: spacing.sm },
   map: { flex: 1 },
 });
