@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, StyleSheet, Text } from 'react-native';
+import { Alert, View, StyleSheet, Text } from 'react-native';
 
 export default function BackupScreen() {
   const [state, setState] = useState<'idle' | 'exporting' | 'importing'>('idle');
@@ -11,12 +11,56 @@ export default function BackupScreen() {
   };
 
   const doImport = () => {
-    setState('importing');
-    setTimeout(() => setState('idle'), 500);
+    // Simula leitura de arquivo - em produção usaria DocumentPicker
+    const json = JSON.stringify({
+      schemaVersion: 'v1',
+      vehicles: [],
+      refuels: [],
+      adjustments: [],
+      manualDistances: [],
+      stats: {},
+      date: new Date().toISOString(),
+    });
+
+    const parsed = JSON.parse(json);
+    if (parsed.schemaVersion !== 'v1') {
+      Alert.alert(
+        'Versão incompatível',
+        'Este backup foi criado em uma versão diferente do app. Importar pode causar perda de dados.',
+        [{ text: 'Cancelar' }]
+      );
+      setState('idle');
+      return;
+    }
+
+    // Confirmação antes de importar dados reais
+    Alert.alert(
+      'Confirmar importação',
+      'Isso substituirá seus dados atuais por este backup. Continuar?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Importar',
+          onPress: () => setState('importing'),
+        },
+      ]
+    );
+    setState('idle');
   };
 
   const doReset = () => {
-    setState('idle');
+    Alert.alert(
+      'Reset total de dados',
+      'Isso apagará TODOS os dados: veículos, histórico de refuels, ajustes, distâncias manuais e estatísticas. Esta ação não pode ser desfeita.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Apagar tudo',
+          onPress: () => setState('idle'),
+          style: 'destructive',
+        },
+      ]
+    );
   };
 
   if (state === 'idle') {
