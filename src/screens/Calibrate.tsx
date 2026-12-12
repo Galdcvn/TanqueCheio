@@ -110,7 +110,7 @@ export default function Calibrate() {
               </View>
               {editingId === v.id ? (
                 <View style={{ flex: 1, gap: 6 }}>
-                  <TextField value={editingName} onChangeText={setEditingName} placeholder="Nome do veículo" />
+                  <TextField value={editingName} onChangeText={setEditingName} placeholder="Nome do veículo" keyboardType="default" />
                   <View style={styles.row}>
                     <Button label="Salvar" variant="ghost" compact onPress={() => void saveRename(v)} />
                     <Button label="Cancelar" variant="ghost" compact onPress={() => { setEditingId(null); setEditingName(''); }} />
@@ -145,7 +145,7 @@ export default function Calibrate() {
               </Pressable>
             ))}
           </View>
-          <TextField value={newName} onChangeText={setNewName} placeholder="Nome/apelido (ex.: CG 160)" accessibilityLabel="Nome do veículo" />
+          <TextField value={newName} onChangeText={setNewName} placeholder="Nome/apelido (ex.: CG 160)" accessibilityLabel="Nome do veículo" keyboardType="default" />
           <Button label="Adicionar veículo" onPress={() => void saveNewVehicle()} variant="ghost" />
         </View>
       </Card>
