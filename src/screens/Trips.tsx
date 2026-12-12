@@ -16,7 +16,7 @@ function formatWhen(epochMs: number): string {
   return `${dd}/${mm} ${hh}:${min}`;
 }
 
-function avgSpeedKmh(t: TripSummary): number | null {
+function avgOverallKmh(t: TripSummary): number | null {
   if (t.endedAt == null) return null;
   const hours = (t.endedAt - t.startedAt) / 3_600_000;
   if (hours <= 0) return null;
@@ -94,8 +94,8 @@ export default function Trips({ reloadToken }: TripsProps = {}) {
               {' • '}
               {t.acceptedPoints}aceitos/{t.rejectedPoints}rejeitados
             </Text>
-            {avgSpeedKmh(t) != null ? (
-              <Text style={styles.rowSub}>Vel. média: {fmtAvgSpeedKmh(avgSpeedKmh(t))}</Text>
+            {avgOverallKmh(t) != null ? (
+              <Text style={styles.rowSub}>Média geral: {fmtAvgSpeedKmh(avgOverallKmh(t))}</Text>
             ) : null}
             {t.gapEvents > 0 ? (
               <Text style={styles.rowWarn}>

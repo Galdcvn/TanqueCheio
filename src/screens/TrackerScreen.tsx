@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+
 import {
   getPermissionSteps,
   isAndroid,
@@ -118,6 +119,7 @@ export default function TrackerScreen() {
     if (!status.lastError) return;
     Vibration.vibrate([0, 60, 120, 60, 120, 60]);
   }, [status.lastError]);
+
 
   // Sem ScrollView aqui: cada rota ja rola dentro de <ScreenScroll>, e dois
   // ScrollViews na mesma direcao aninhados fazem o de dentro nao rolar.
