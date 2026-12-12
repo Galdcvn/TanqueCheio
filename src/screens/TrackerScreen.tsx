@@ -36,12 +36,25 @@ import {
   isNavigationApp,
   NAVIGATION_APPS,
   navigationAppLabel,
+  supportsWaypoints,
+  waypointSupportNote,
   type NavigationApp,
+  type RouteDestination,
 } from '../navigation/routeLinks';
+import {
+  parseRouteHistory,
+  recordRoute,
+  removeRoute,
+  routeLabel,
+  serializeRouteHistory,
+  toggleFavorite,
+  type SavedRoute,
+} from '../navigation/routeHistory';
 
 /** Abaixo disso nao ha trecho a perder, entao o dialogo de parada e ruido. */
 const CONFIRM_STOP_METERS = 100;
 const LAST_NAV_APP_KEY = 'drive.lastNavApp';
+const ROUTE_HISTORY_KEY = 'drive.routeHistory';
 
 function stepAction(step: PermissionStep): (() => Promise<void> | void) | null {
   if (step.granted) return null;
@@ -70,6 +83,9 @@ export default function TrackerScreen() {
   const [steps, setSteps] = useState<PermissionStep[]>([]);
   const [loadingPerms, setLoadingPerms] = useState(true);
   const [destination, setDestination] = useState('');
+  const [waypoints, setWaypoints] = useState<string[]>([]);
+  const [routeHistory, setRouteHistory] = useState<SavedRoute[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [navApp, setNavApp] = useState<NavigationApp>('google_maps');
   const [overlayGranted, setOverlayGranted] = useState(() => {
     try {
@@ -144,6 +160,28 @@ export default function TrackerScreen() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const raw = await TanqueTracking.getSetting(ROUTE_HISTORY_KEY);
+        if (!cancelled) setRouteHistory(parseRouteHistory(raw));
+      } catch {
+        // sem histórico
+      } finally {
+        if (!cancelled) setHistoryLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!historyLoaded) return;
+    void TanqueTracking.setSetting(ROUTE_HISTORY_KEY, serializeRouteHistory(routeHistory)).catch(() => {});
+  }, [historyLoaded, routeHistory]);
 
   const km = status.distanceMeters / 1000;
   const missing = steps.filter((s) => !s.granted);
@@ -265,15 +303,27 @@ export default function TrackerScreen() {
     }
   }, []);
 
+  const cleanWaypoints = useCallback(() => waypoints.map((w) => w.trim()).filter((w) => w.length > 0), [waypoints]);
+
+  const rememberRoute = useCallback(
+    (place: RouteDestination) => {
+      setRouteHistory((prev) => recordRoute(prev, place, Date.now()));
+    },
+    []
+  );
+
   const openNavigation = useCallback(
-    async (dest: string, app: NavigationApp): Promise<boolean> => {
-      const url = buildRouteUrl(app, { destination: dest.trim() });
+    async (place: RouteDestination, app: NavigationApp): Promise<boolean> => {
+      const normalized: RouteDestination = {
+        destination: place.destination.trim(),
+        waypoints: (place.waypoints ?? []).map((w) => w.trim()).filter((w) => w.length > 0),
+      };
+      const url = buildRouteUrl(app, normalized);
       try {
         // canOpenURL pode retornar false por visibilidade de pacote no Android;
         // tentamos abrir mesmo assim e tratamos o erro real.
         const supported = await Linking.canOpenURL(url).catch(() => false);
         if (!supported) {
-          // tenta abrir mesmo assim (especialmente geo:/https)
           try {
             await Linking.openURL(url);
           } catch {
@@ -287,6 +337,7 @@ export default function TrackerScreen() {
           await Linking.openURL(url);
         }
         void TanqueTracking.setSetting(LAST_NAV_APP_KEY, app).catch(() => {});
+        rememberRoute(normalized);
         return true;
       } catch (e) {
         Alert.alert(
@@ -296,15 +347,48 @@ export default function TrackerScreen() {
         return false;
       }
     },
+    [rememberRoute]
+  );
+
+  const confirmWaypointsFallback = useCallback(
+    (app: NavigationApp, stopCount: number): Promise<'continue' | 'google' | 'cancel'> => {
+      const note = waypointSupportNote(app, stopCount);
+      if (!note) return Promise.resolve('continue');
+      return new Promise((resolve) => {
+        Alert.alert('Paradas no trajeto', note, [
+          { text: 'Cancelar', style: 'cancel', onPress: () => resolve('cancel') },
+          ...(app === 'waze'
+            ? [{ text: 'Abrir no Waze (só destino)', onPress: () => resolve('continue') }]
+            : []),
+          { text: 'Usar Google Maps', onPress: () => resolve('google') },
+        ]);
+      });
+    },
     []
+  );
+
+  const resolveRouteForApp = useCallback(
+    async (place: RouteDestination, app: NavigationApp): Promise<{ app: NavigationApp; place: RouteDestination } | null> => {
+      const stopCount = (place.waypoints ?? []).filter((w) => w.trim().length > 0).length;
+      if (supportsWaypoints(app) || stopCount === 0) return { app, place };
+      const decision = await confirmWaypointsFallback(app, stopCount);
+      if (decision === 'cancel') return null;
+      if (decision === 'google') return { app: 'google_maps', place };
+      // continue with app but without waypoints (only Waze case meaningful)
+      return { app, place: { destination: place.destination, waypoints: [] } };
+    },
+    [confirmWaypointsFallback]
   );
 
   const startDriveMode = useCallback(async () => {
     const dest = destination.trim();
+    const stops = cleanWaypoints();
     if (!dest) {
       Alert.alert('Destino vazio', 'Informe um destino para traçar a rota.');
       return;
     }
+    const resolved = await resolveRouteForApp({ destination: dest, waypoints: stops }, navApp);
+    if (!resolved) return;
     setDriveBusy(true);
     try {
       const ready = await ensureTrackingReady();
@@ -318,26 +402,88 @@ export default function TrackerScreen() {
       }
 
       await ensureOverlay();
-      await openNavigation(dest, navApp);
+      await openNavigation(resolved.place, resolved.app);
       refreshOverlay();
     } finally {
       setDriveBusy(false);
     }
-  }, [destination, ensureOverlay, ensureTrackingReady, navApp, openNavigation, refreshOverlay, start, status.isRunning]);
+  }, [cleanWaypoints, destination, ensureOverlay, ensureTrackingReady, navApp, openNavigation, refreshOverlay, resolveRouteForApp, start, status.isRunning]);
 
   const openMapOnly = useCallback(async () => {
     const dest = destination.trim();
+    const stops = cleanWaypoints();
     if (!dest) {
       Alert.alert('Destino vazio', 'Informe um destino para abrir o mapa.');
       return;
     }
+    const resolved = await resolveRouteForApp({ destination: dest, waypoints: stops }, navApp);
+    if (!resolved) return;
     setDriveBusy(true);
     try {
-      await openNavigation(dest, navApp);
+      await openNavigation(resolved.place, resolved.app);
     } finally {
       setDriveBusy(false);
     }
-  }, [destination, navApp, openNavigation]);
+  }, [cleanWaypoints, destination, navApp, openNavigation, resolveRouteForApp]);
+
+  const applySavedRoute = useCallback((entry: SavedRoute) => {
+    setDestination(entry.destination);
+    setWaypoints(entry.waypoints);
+  }, []);
+
+  const addWaypoint = useCallback(() => {
+    setWaypoints((prev) => [...prev, '']);
+  }, []);
+
+  const updateWaypoint = useCallback((index: number, value: string) => {
+    setWaypoints((prev) => prev.map((w, i) => (i === index ? value : w)));
+  }, []);
+
+  const removeWaypoint = useCallback((index: number) => {
+    setWaypoints((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const moveWaypoint = useCallback((index: number, dir: -1 | 1) => {
+    setWaypoints((prev) => {
+      const next = [...prev];
+      const j = index + dir;
+      if (j < 0 || j >= next.length) return prev;
+      const tmp = next[index];
+      next[index] = next[j];
+      next[j] = tmp;
+      return next;
+    });
+  }, []);
+
+  const onToggleFavorite = useCallback((entry: SavedRoute) => {
+    if (entry.favorite) {
+      setRouteHistory((prev) => toggleFavorite(prev, entry.id));
+      return;
+    }
+    Alert.prompt?.(
+      'Salvar favorito',
+      'Nome do favorito (opcional)',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Salvar',
+          onPress: (name?: string) => {
+            setRouteHistory((prev) => toggleFavorite(prev, entry.id, name));
+          },
+        },
+      ],
+      'plain-text',
+      entry.name ?? entry.destination
+    );
+    // Alert.prompt não existe no Android; fallback simples:
+    if (!Alert.prompt) {
+      setRouteHistory((prev) => toggleFavorite(prev, entry.id));
+    }
+  }, []);
+
+  const onRemoveSaved = useCallback((id: string) => {
+    setRouteHistory((prev) => removeRoute(prev, id));
+  }, []);
 
   const driveChecklist = [
     { key: 'tracking', label: 'Rastreamento', ok: status.isRunning },
@@ -460,6 +606,55 @@ export default function TrackerScreen() {
           testID="drive-destination"
         />
 
+        <View style={styles.waypointsWrap}>
+          <View style={styles.waypointsHeader}>
+            <Text style={styles.muted}>Paradas (opcional)</Text>
+            <Button label="+ Parada" variant="ghost" compact onPress={addWaypoint} testID="drive-add-stop" />
+          </View>
+          {waypoints.map((wp, index) => (
+            <View key={`wp-${index}`} style={styles.waypointRow}>
+              <View style={styles.waypointInput}>
+                <TextField
+                  value={wp}
+                  onChangeText={(v) => updateWaypoint(index, v)}
+                  placeholder={`Parada ${index + 1}`}
+                  accessibilityLabel={`Parada ${index + 1}`}
+                  testID={`drive-waypoint-${index}`}
+                />
+              </View>
+              <Pressable
+                style={styles.waypointAction}
+                onPress={() => moveWaypoint(index, -1)}
+                accessibilityRole="button"
+                accessibilityLabel={`Mover parada ${index + 1} para cima`}
+              >
+                <Text style={styles.waypointActionText}>↑</Text>
+              </Pressable>
+              <Pressable
+                style={styles.waypointAction}
+                onPress={() => moveWaypoint(index, 1)}
+                accessibilityRole="button"
+                accessibilityLabel={`Mover parada ${index + 1} para baixo`}
+              >
+                <Text style={styles.waypointActionText}>↓</Text>
+              </Pressable>
+              <Pressable
+                style={styles.waypointAction}
+                onPress={() => removeWaypoint(index)}
+                accessibilityRole="button"
+                accessibilityLabel={`Remover parada ${index + 1}`}
+              >
+                <Text style={styles.waypointActionText}>×</Text>
+              </Pressable>
+            </View>
+          ))}
+          {waypoints.some((w) => w.trim().length > 0) && navApp !== 'google_maps' ? (
+            <Text style={styles.warnHint}>
+              Paradas completas funcionam no Google Maps. No Waze/Outro o link abre só o destino.
+            </Text>
+          ) : null}
+        </View>
+
         <View style={styles.appPicker}>
           <Text style={styles.muted}>Abrir com</Text>
           <View style={styles.appOptions}>
@@ -520,6 +715,49 @@ export default function TrackerScreen() {
           <Text style={styles.muted}>
             Há permissões pendentes. O botão &quot;Ir&quot; vai te guiar para ajustar.
           </Text>
+        ) : null}
+
+        {routeHistory.length > 0 ? (
+          <View style={styles.historyWrap}>
+            <Text style={styles.muted}>Recentes / favoritos</Text>
+            {routeHistory
+              .slice()
+              .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.savedAt - a.savedAt)
+              .slice(0, 12)
+              .map((entry) => (
+                <View key={entry.id} style={styles.historyItem}>
+                  <Pressable
+                    style={styles.historyMain}
+                    onPress={() => applySavedRoute(entry)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Usar rota ${routeLabel(entry)}`}
+                  >
+                    <Text style={styles.historyTitle} numberOfLines={1}>
+                      {entry.favorite ? '★ ' : ''}{routeLabel(entry)}
+                    </Text>
+                    <Text style={styles.historySub} numberOfLines={1}>
+                      {entry.destination}{entry.waypoints.length ? ` → ${entry.waypoints.join(' → ')}` : ''}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.historyAction}
+                    onPress={() => onToggleFavorite(entry)}
+                    accessibilityRole="button"
+                    accessibilityLabel={entry.favorite ? 'Remover favorito' : 'Favoritar rota'}
+                  >
+                    <Text style={styles.historyActionText}>{entry.favorite ? '★' : '☆'}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.historyAction}
+                    onPress={() => onRemoveSaved(entry.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remover da lista"
+                  >
+                    <Text style={styles.historyActionText}>×</Text>
+                  </Pressable>
+                </View>
+              ))}
+          </View>
         ) : null}
       </Card>
 
@@ -698,6 +936,37 @@ const styles = StyleSheet.create({
   checklist: { gap: 4, marginTop: spacing.xs },
   checkItem: { fontSize: 12, fontWeight: '600' },
   activeDrive: { color: color.good, fontSize: 12, fontWeight: '700' },
+  waypointsWrap: { gap: spacing.sm },
+  waypointsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  waypointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  waypointInput: { flex: 1 },
+  waypointAction: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  waypointActionText: { color: color.textBody, fontSize: 16, fontWeight: '700' },
+  warnHint: { color: color.warn, fontSize: 12 },
+  historyWrap: { gap: spacing.sm, marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  historyItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  historyMain: { flex: 1, gap: 2, paddingVertical: spacing.xs },
+  historyTitle: { color: color.text, fontSize: 13, fontWeight: '600' },
+  historySub: { color: color.textMuted, fontSize: 11 },
+  historyAction: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  historyActionText: { color: color.textBody, fontSize: 15, fontWeight: '700' },
   step: { gap: spacing.xs, paddingVertical: spacing.sm },
   stepLabel: { fontSize: 13, fontWeight: '600' },
   ok: { color: color.good },
