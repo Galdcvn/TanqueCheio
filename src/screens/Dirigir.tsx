@@ -1,6 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Linking,
   Pressable,
@@ -14,21 +14,17 @@ import TanqueTracking from '../../modules/tanque-tracking';
 
 import {
   getPermissionSteps,
-  isAndroid,
   openAppNotificationSettings,
   openAppSettings,
-  openBatteryOptimizationSettings,
   openLocationSettings,
   requestBackground,
   requestForeground,
   requestNotifications,
 } from '../permissions';
 import type { PermissionStep } from '../permissions';
-import { fmtKm, fmtSpeedKmh } from '../fuel/format';
 import { useTracking } from '../tracking/useTracking';
 import { useFuel } from '../fuel/FuelContext';
 import { color, radius, spacing } from '../theme';
-import { Icon } from '../components/Icon';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Sheet } from '../components/ui/Sheet';
@@ -52,11 +48,11 @@ import {
   toggleFavorite,
   type SavedRoute,
 } from '../navigation/routeHistory';
+import Trips from './Trips';
 
-/** Abaixo disso nao ha trecho a perder, entao o dialogo de parada e ruido. */
-const CONFIRM_STOP_METERS = 100;
 const LAST_NAV_APP_KEY = 'drive.lastNavApp';
 const ROUTE_HISTORY_KEY = 'drive.routeHistory';
+const ORIGIN_KEY = 'drive.origin';
 
 function stepAction(step: PermissionStep): (() => Promise<void> | void) | null {
   if (step.granted) return null;
@@ -80,11 +76,16 @@ function stepAction(step: PermissionStep): (() => Promise<void> | void) | null {
   }
 }
 
-export default function TrackerScreen() {
-  const { status, busy, start, stop, refresh } = useTracking();
-  const { activeVehicle, vehicles, setActiveVehicle } = useFuel();
+/**
+ * Tela Dirigir: navegação assistida e o histórico de trechos que antes ficava
+ * na aba Trechos. O rastreio em si (iniciar/parar) fica no Rastreio rápido do
+ * Painel; aqui o foco é "para onde ir".
+ */
+export default function Dirigir() {
+  const { status, busy, start } = useTracking();
+  const { activeVehicle, vehicles, setActiveVehicle, setNotice } = useFuel();
   const [steps, setSteps] = useState<PermissionStep[]>([]);
-  const [loadingPerms, setLoadingPerms] = useState(true);
+  const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
   const [waypoints, setWaypoints] = useState<string[]>([]);
   const [routeHistory, setRouteHistory] = useState<SavedRoute[]>([]);
@@ -98,33 +99,12 @@ export default function TrackerScreen() {
     }
   });
   const [driveBusy, setDriveBusy] = useState(false);
+  const [overlayBusy, setOverlayBusy] = useState(false);
   const [vehicleSheet, setVehicleSheet] = useState(false);
-
-  /**
-   * Relógio próprio de 1s. O evento `onStatusChange` só chega a cada ponto GPS
-   * (a cada 2s, ou vários segundos se o sinal estiver ruim), então mostrar o
-   * tempo a partir de Date.now() sem um timer próprio congelava os segundos.
-   */
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const elapsed =
-    status.startedAt != null ? Math.max(0, Math.floor((now - status.startedAt) / 1000)) : 0;
-  const timer = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(
-    elapsed % 60
-  ).padStart(2, '0')}`;
 
   const reloadPerms = useCallback(async () => {
     const next = await getPermissionSteps();
-    if (!isAndroid) {
-      // A UI de permissões em degraus só existe no Android.
-      setSteps([]);
-    }
     setSteps(next);
-    setLoadingPerms(false);
   }, []);
 
   const refreshOverlay = useCallback(() => {
@@ -135,27 +115,24 @@ export default function TrackerScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void reloadPerms();
-    refreshOverlay();
-    // Enquanto parado nao faz sentido consultar permissao a cada 2s: o app fica
-    // acordado, e o usuario nao mudou nada. So enquanto ha gravacao em curso a
-    // tela precisa se atualizar sozinha (a reserva vaza permissao de localizacao
-    // no meio da viagem, por exemplo).
-    if (!status.isRunning) return;
-    const unsub = setInterval(() => {
+  useFocusEffect(
+    useCallback(() => {
       void reloadPerms();
       refreshOverlay();
-    }, 2000);
-    return () => clearInterval(unsub);
-  }, [reloadPerms, refreshOverlay, status.isRunning]);
+    }, [reloadPerms, refreshOverlay])
+  );
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const saved = await TanqueTracking.getSetting(LAST_NAV_APP_KEY);
-        if (!cancelled && isNavigationApp(saved)) setNavApp(saved);
+        const [savedApp, savedOrigin] = await Promise.all([
+          TanqueTracking.getSetting(LAST_NAV_APP_KEY),
+          TanqueTracking.getSetting(ORIGIN_KEY),
+        ]);
+        if (cancelled) return;
+        if (isNavigationApp(savedApp)) setNavApp(savedApp);
+        if (savedOrigin) setOrigin(savedOrigin);
       } catch {
         // sem persistência disponível: usa padrão
       }
@@ -184,53 +161,16 @@ export default function TrackerScreen() {
 
   useEffect(() => {
     if (!historyLoaded) return;
-    void TanqueTracking.setSetting(ROUTE_HISTORY_KEY, serializeRouteHistory(routeHistory)).catch(() => {});
+    void TanqueTracking.setSetting(ROUTE_HISTORY_KEY, serializeRouteHistory(routeHistory)).catch(
+      () => {}
+    );
   }, [historyLoaded, routeHistory]);
 
-  const km = status.distanceMeters / 1000;
   const missing = steps.filter((s) => !s.granted);
 
-  /**
-   * Parar e um toque so, mas e o unico que **descarta** trabalho: o trecho
-   * gravado e salvo. Acidentalmente aberto pelo acesso a tela ou pela manga da
-   * camisa, a pessoa perderia a viagem sem nenhum sinal de que tocou ali. Por
-   * isso so perguntamos quando ha trecho de verdade para perder — abaixo de
-   * `CONFIRM_STOP_METERS` o dialogo seria ruido a cada toque.
-   */
-  const toggleRecording = useCallback(() => {
-    if (!status.isRunning) {
-      // Um pulso curto no start e o retorno tátil de que o GPS pegou: olhando
-      // para o veículo parado no estacionamento, dava para nao ver a troca de
-      // estado na tela.
-      Vibration.vibrate(35);
-      void start();
-      return;
-    }
-
-    const finish = () => {
-      Vibration.vibrate([0, 40, 90, 40]);
-      void stop();
-    };
-
-    if (status.distanceMeters < CONFIRM_STOP_METERS) {
-      finish();
-      return;
-    }
-
-    Alert.alert(
-      'Parar o rastreamento?',
-      `O trecho atual tem ${status.distanceMeters.toFixed(0)} m e será salvo.`,
-      [
-        { text: 'Continuar gravando', style: 'cancel' },
-        { text: 'Parar e salvar', style: 'destructive', onPress: finish },
-      ]
-    );
-  }, [status.isRunning, status.distanceMeters, start, stop]);
-
-  useEffect(() => {
-    if (!status.lastError) return;
-    Vibration.vibrate([0, 60, 120, 60, 120, 60]);
-  }, [status.lastError]);
+  const persistOrigin = useCallback(() => {
+    void TanqueTracking.setSetting(ORIGIN_KEY, origin.trim()).catch(() => {});
+  }, [origin]);
 
   const ensureTrackingReady = useCallback(async (): Promise<boolean> => {
     const currentSteps = await getPermissionSteps();
@@ -240,47 +180,43 @@ export default function TrackerScreen() {
 
     const first = missingNow[0];
     const action = stepAction(first);
-    Alert.alert(
-      'Ajuste necessário antes de dirigir',
-      `${first.label}: ${first.explanation}`,
-      [
-        { text: 'Agora não', style: 'cancel' },
-        ...(action
-          ? [
-              {
-                text: first.actionLabel ?? 'Ajustar',
-                onPress: () => {
-                  void (async () => {
-                    await action();
-                    // dá tempo do sistema aplicar (especialmente notificações)
-                    setTimeout(() => void reloadPerms(), 800);
-                  })();
-                },
+    Alert.alert('Ajuste necessário antes de dirigir', `${first.label}: ${first.explanation}`, [
+      { text: 'Agora não', style: 'cancel' },
+      ...(action
+        ? [
+            {
+              text: first.actionLabel ?? 'Ajustar',
+              onPress: () => {
+                void (async () => {
+                  await action();
+                  // dá tempo do sistema aplicar (especialmente notificações)
+                  setTimeout(() => void reloadPerms(), 800);
+                })();
               },
-            ]
-          : []),
-        ...(first.key === 'background'
-          ? [
-              {
-                text: 'Abrir configurações do app',
-                onPress: () => {
-                  void openAppSettings();
-                },
+            },
+          ]
+        : []),
+      ...(first.key === 'background'
+        ? [
+            {
+              text: 'Abrir configurações do app',
+              onPress: () => {
+                void openAppSettings();
               },
-            ]
-          : []),
-        ...(first.key === 'notifications'
-          ? [
-              {
-                text: 'Config. de notificações',
-                onPress: () => {
-                  void openAppNotificationSettings();
-                },
+            },
+          ]
+        : []),
+      ...(first.key === 'notifications'
+        ? [
+            {
+              text: 'Config. de notificações',
+              onPress: () => {
+                void openAppNotificationSettings();
               },
-            ]
-          : []),
-      ]
-    );
+            },
+          ]
+        : []),
+    ]);
     return false;
   }, [reloadPerms]);
 
@@ -294,33 +230,32 @@ export default function TrackerScreen() {
     }
     if (!granted) {
       // Aviso não-bloqueante: o checklist na tela já indica overlay ausente.
-      // Não bloqueia a navegação.
       return false;
     }
     try {
       await TanqueTracking.startOverlay();
       return true;
     } catch (e) {
-      // Falha ao iniciar não deve impedir a navegação.
       console.warn('[drive] overlay start failed', e);
       return false;
     }
   }, []);
 
-  const cleanWaypoints = useCallback(() => waypoints.map((w) => w.trim()).filter((w) => w.length > 0), [waypoints]);
-
-  const rememberRoute = useCallback(
-    (place: RouteDestination) => {
-      setRouteHistory((prev) => recordRoute(prev, place, Date.now()));
-    },
-    []
+  const cleanWaypoints = useCallback(
+    () => waypoints.map((w) => w.trim()).filter((w) => w.length > 0),
+    [waypoints]
   );
+
+  const rememberRoute = useCallback((place: RouteDestination) => {
+    setRouteHistory((prev) => recordRoute(prev, place, Date.now()));
+  }, []);
 
   const openNavigation = useCallback(
     async (place: RouteDestination, app: NavigationApp): Promise<boolean> => {
       const normalized: RouteDestination = {
         destination: place.destination.trim(),
         waypoints: (place.waypoints ?? []).map((w) => w.trim()).filter((w) => w.length > 0),
+        origin: place.origin?.trim() || undefined,
       };
       const url = buildRouteUrl(app, normalized);
       try {
@@ -341,6 +276,7 @@ export default function TrackerScreen() {
           await Linking.openURL(url);
         }
         void TanqueTracking.setSetting(LAST_NAV_APP_KEY, app).catch(() => {});
+        persistOrigin();
         rememberRoute(normalized);
         return true;
       } catch (e) {
@@ -351,7 +287,7 @@ export default function TrackerScreen() {
         return false;
       }
     },
-    [rememberRoute]
+    [persistOrigin, rememberRoute]
   );
 
   const confirmWaypointsFallback = useCallback(
@@ -372,14 +308,20 @@ export default function TrackerScreen() {
   );
 
   const resolveRouteForApp = useCallback(
-    async (place: RouteDestination, app: NavigationApp): Promise<{ app: NavigationApp; place: RouteDestination } | null> => {
+    async (
+      place: RouteDestination,
+      app: NavigationApp
+    ): Promise<{ app: NavigationApp; place: RouteDestination } | null> => {
       const stopCount = (place.waypoints ?? []).filter((w) => w.trim().length > 0).length;
       if (supportsWaypoints(app) || stopCount === 0) return { app, place };
       const decision = await confirmWaypointsFallback(app, stopCount);
       if (decision === 'cancel') return null;
       if (decision === 'google') return { app: 'google_maps', place };
       // continue with app but without waypoints (only Waze case meaningful)
-      return { app, place: { destination: place.destination, waypoints: [] } };
+      return {
+        app,
+        place: { destination: place.destination, waypoints: [], origin: place.origin },
+      };
     },
     [confirmWaypointsFallback]
   );
@@ -391,7 +333,10 @@ export default function TrackerScreen() {
       Alert.alert('Destino vazio', 'Informe um destino para traçar a rota.');
       return;
     }
-    const resolved = await resolveRouteForApp({ destination: dest, waypoints: stops }, navApp);
+    const resolved = await resolveRouteForApp(
+      { destination: dest, waypoints: stops, origin: origin.trim() || undefined },
+      navApp
+    );
     if (!resolved) return;
     setDriveBusy(true);
     try {
@@ -411,7 +356,19 @@ export default function TrackerScreen() {
     } finally {
       setDriveBusy(false);
     }
-  }, [cleanWaypoints, destination, ensureOverlay, ensureTrackingReady, navApp, openNavigation, refreshOverlay, resolveRouteForApp, start, status.isRunning]);
+  }, [
+    cleanWaypoints,
+    destination,
+    ensureOverlay,
+    ensureTrackingReady,
+    navApp,
+    openNavigation,
+    origin,
+    refreshOverlay,
+    resolveRouteForApp,
+    start,
+    status.isRunning,
+  ]);
 
   const openMapOnly = useCallback(async () => {
     const dest = destination.trim();
@@ -420,7 +377,10 @@ export default function TrackerScreen() {
       Alert.alert('Destino vazio', 'Informe um destino para abrir o mapa.');
       return;
     }
-    const resolved = await resolveRouteForApp({ destination: dest, waypoints: stops }, navApp);
+    const resolved = await resolveRouteForApp(
+      { destination: dest, waypoints: stops, origin: origin.trim() || undefined },
+      navApp
+    );
     if (!resolved) return;
     setDriveBusy(true);
     try {
@@ -428,7 +388,33 @@ export default function TrackerScreen() {
     } finally {
       setDriveBusy(false);
     }
-  }, [cleanWaypoints, destination, navApp, openNavigation, resolveRouteForApp]);
+  }, [cleanWaypoints, destination, navApp, openNavigation, origin, resolveRouteForApp]);
+
+  const startOverlay = useCallback(async () => {
+    setOverlayBusy(true);
+    try {
+      await TanqueTracking.startOverlay();
+      refreshOverlay();
+      setNotice('Overlay iniciado.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Não foi possível iniciar o overlay.');
+      refreshOverlay();
+    } finally {
+      setOverlayBusy(false);
+    }
+  }, [refreshOverlay, setNotice]);
+
+  const stopOverlay = useCallback(async () => {
+    setOverlayBusy(true);
+    try {
+      await TanqueTracking.stopOverlay();
+      setNotice('Overlay parado.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Não foi possível parar o overlay.');
+    } finally {
+      setOverlayBusy(false);
+    }
+  }, [setNotice]);
 
   const applySavedRoute = useCallback((entry: SavedRoute) => {
     setDestination(entry.destination);
@@ -445,18 +431,6 @@ export default function TrackerScreen() {
 
   const removeWaypoint = useCallback((index: number) => {
     setWaypoints((prev) => prev.filter((_, i) => i !== index));
-  }, []);
-
-  const moveWaypoint = useCallback((index: number, dir: -1 | 1) => {
-    setWaypoints((prev) => {
-      const next = [...prev];
-      const j = index + dir;
-      if (j < 0 || j >= next.length) return prev;
-      const tmp = next[index];
-      next[index] = next[j];
-      next[j] = tmp;
-      return next;
-    });
   }, []);
 
   const onToggleFavorite = useCallback((entry: SavedRoute) => {
@@ -495,110 +469,12 @@ export default function TrackerScreen() {
     { key: 'perms', label: 'Permissões do GPS', ok: missing.length === 0 },
   ];
 
-  // Sem ScrollView aqui: cada rota ja rola dentro de <ScreenScroll>, e dois
-  // ScrollViews na mesma direcao aninhados fazem o de dentro nao rolar.
   return (
     <View style={styles.content} testID="tracker-screen">
-      <Card>
-        <Text
-          style={[
-            styles.state,
-            status.isRunning ? styles.stateOn : styles.stateOff,
-          ]}
-        >
-          {status.isRunning ? 'GRAVANDO' : 'PARADO'}
-        </Text>
-
-        <View style={styles.liveRow}>
-          <Metric label="Km nesta viagem" value={`${km.toFixed(3).replace('.', ',')} km`} />
-          <Metric label="Tempo" value={timer} />
-        </View>
-
-        <View style={styles.speedRow}>
-          <Text style={styles.speedLabel}>Velocidade</Text>
-          <Text style={styles.speedValue}>{fmtSpeedKmh(status.currentSpeedMps)}</Text>
-          <Text style={styles.speedHint}>tempo real (GPS)</Text>
-        </View>
-
-        <Text style={styles.meta}>
-          fonte:{' '}
-          {status.source === 'fused'
-            ? 'Fused (Play Services)'
-            : status.source === 'locationmanager'
-              ? 'LocationManager'
-              : '—'}
-          {' • '}
-          {status.acceptedPoints} aceitos / {status.rejectedPoints} descartados
-        </Text>
-
-        {/*
-          Qualidade do sinal. Sem isto o erro era invisível: uma viagem fechava
-          em 1,3 km e só aparecia que faltava 2,2 km quando o usuário comparava
-          com o Maps depois. Aqui se vê que parte da distancia veio por linha
-          reta dentro de um buraco de sinal.
-        */}
-        {status.gapEvents > 0 ? (
-          <View style={styles.signalWarn}>
-            <Text style={styles.signalWarnTitle}>
-              Sinal instavel: {status.gapEvents}{' '}
-              {status.gapEvents === 1 ? 'buraco' : 'buracos'} de sinal
-            </Text>
-            <Text style={styles.signalWarnText}>
-              {fmtKm(status.estimatedMeters / 1000)} do total entraram por linha reta
-              {status.distanceMeters > 0
-                ? ` (${Math.round((status.estimatedMeters / status.distanceMeters) * 100)}%)`
-                : ''}
-              . E uma estimativa: nunca passa do real, mas ignora as curvas.
-            </Text>
-          </View>
-        ) : null}
-
-        {status.tripId ? (
-          <Text style={styles.muted}>trecho {status.tripId.slice(0, 8)}</Text>
-        ) : null}
-      </Card>
-
-      {status.lastError ? (
-        <Card style={styles.errorCard}>
-          <Text style={styles.errorText}>{status.lastError}</Text>
-        </Card>
-      ) : null}
-
-      {/*
-        Botao circular de gravar, no mesmo gesto do Strava: o GPS e o servico em
-        primeiro plano so existem entre o play e o stop.
-      */}
-      <View style={styles.recordWrap}>
-        <Pressable
-          style={[styles.record, status.isRunning ? styles.recordOn : styles.recordOff]}
-          onPress={toggleRecording}
-          disabled={busy}
-          testID="toggle-tracking"
-          accessibilityRole="button"
-          accessibilityLabel={status.isRunning ? 'Parar rastreamento' : 'Iniciar rastreamento'}
-          accessibilityState={{ busy }}
-        >
-          {busy ? (
-            <ActivityIndicator color={color.textOnAccent} />
-          ) : (
-            <Icon
-              name={status.isRunning ? 'stop' : 'play'}
-              size={38}
-              color={color.textOnAccent}
-            />
-          )}
-        </Pressable>
-        <Text style={styles.recordCaption}>
-          {status.isRunning
-            ? 'Gravando. Toque para parar e salvar o trecho.'
-            : 'GPS desligado. Toque para começar a gravar.'}
-        </Text>
-      </View>
-
       <Card title="Modo Dirigir">
         <Text style={styles.textBody}>
-          Navegue no Maps/Waze e veja consumo e velocidade do TanqueCheio por cima, ao mesmo tempo.
-          Partida: sua localização atual.
+          Navegue no Maps/Waze e veja consumo e velocidade do TanqueCheio por cima, ao mesmo
+          tempo.
         </Text>
         {status.isRunning ? <Text style={styles.activeDrive}>Modo dirigir ativo</Text> : null}
 
@@ -618,6 +494,19 @@ export default function TrackerScreen() {
         </Pressable>
 
         <TextField
+          label="Partida"
+          value={origin}
+          onChangeText={setOrigin}
+          placeholder="Sua localização atual"
+          accessibilityLabel="Partida da navegação"
+          testID="drive-origin"
+          keyboardType="default"
+        />
+        <Text style={styles.hint}>
+          Deixe em branco para usar sua localização atual como partida.
+        </Text>
+
+        <TextField
           label="Destino"
           value={destination}
           onChangeText={setDestination}
@@ -630,7 +519,13 @@ export default function TrackerScreen() {
         <View style={styles.waypointsWrap}>
           <View style={styles.waypointsHeader}>
             <Text style={styles.muted}>Paradas (opcional)</Text>
-            <Button label="+ Parada" variant="ghost" compact onPress={addWaypoint} testID="drive-add-stop" />
+            <Button
+              label="+ Adicionar parada"
+              variant="ghost"
+              compact
+              onPress={addWaypoint}
+              testID="drive-add-stop"
+            />
           </View>
           {waypoints.map((wp, index) => (
             <View key={`wp-${index}`} style={styles.waypointRow}>
@@ -646,22 +541,6 @@ export default function TrackerScreen() {
               </View>
               <Pressable
                 style={styles.waypointAction}
-                onPress={() => moveWaypoint(index, -1)}
-                accessibilityRole="button"
-                accessibilityLabel={`Mover parada ${index + 1} para cima`}
-              >
-                <Text style={styles.waypointActionText}>↑</Text>
-              </Pressable>
-              <Pressable
-                style={styles.waypointAction}
-                onPress={() => moveWaypoint(index, 1)}
-                accessibilityRole="button"
-                accessibilityLabel={`Mover parada ${index + 1} para baixo`}
-              >
-                <Text style={styles.waypointActionText}>↓</Text>
-              </Pressable>
-              <Pressable
-                style={styles.waypointAction}
                 onPress={() => removeWaypoint(index)}
                 accessibilityRole="button"
                 accessibilityLabel={`Remover parada ${index + 1}`}
@@ -672,7 +551,8 @@ export default function TrackerScreen() {
           ))}
           {waypoints.some((w) => w.trim().length > 0) && navApp !== 'google_maps' ? (
             <Text style={styles.warnHint}>
-              Paradas completas funcionam no Google Maps. No Waze/Outro o link abre só o destino.
+              Paradas completas funcionam no Google Maps. No Waze/Outro o link abre só o
+              destino.
             </Text>
           ) : null}
         </View>
@@ -702,7 +582,7 @@ export default function TrackerScreen() {
         </View>
 
         <Button
-          label={driveBusy ? 'Preparando...' : 'Ir (iniciar e navegar)'}
+          label={driveBusy ? 'Preparando...' : 'Iniciar e navegar'}
           onPress={() => void startDriveMode()}
           disabled={busy || driveBusy}
           busy={driveBusy}
@@ -711,13 +591,31 @@ export default function TrackerScreen() {
         />
 
         <Button
-          label="Abrir só o mapa"
+          label="Abrir mapa"
           variant="ghost"
           compact
           onPress={() => void openMapOnly()}
           disabled={driveBusy}
           testID="drive-open-map"
         />
+
+        <View style={styles.row}>
+          <Button
+            label="Mostrar overlay"
+            compact
+            onPress={() => void startOverlay()}
+            disabled={overlayBusy || !overlayGranted}
+            style={styles.flexButton}
+          />
+          <Button
+            label="Esconder overlay"
+            variant="ghost"
+            compact
+            onPress={() => void stopOverlay()}
+            disabled={overlayBusy}
+            style={styles.flexButton}
+          />
+        </View>
 
         <View style={styles.checklist}>
           {driveChecklist.map((item) => (
@@ -729,13 +627,14 @@ export default function TrackerScreen() {
 
         {!overlayGranted ? (
           <Text style={styles.muted}>
-            Overlay não concedido: o TanqueCheio não vai aparecer por cima do mapa. Você pode conceder em
-            &quot;Overlay (flutuante)&quot; no Painel.
+            Overlay não concedido: o TanqueCheio não vai aparecer por cima do mapa. Conceda a
+            permissão em Configurações.
           </Text>
         ) : null}
         {missing.length > 0 ? (
           <Text style={styles.muted}>
-            Há permissões pendentes. O botão &quot;Ir&quot; vai te guiar para ajustar.
+            Há permissões pendentes. O botão &quot;Iniciar e navegar&quot; vai te guiar para
+            ajustar.
           </Text>
         ) : null}
 
@@ -755,10 +654,12 @@ export default function TrackerScreen() {
                     accessibilityLabel={`Usar rota ${routeLabel(entry)}`}
                   >
                     <Text style={styles.historyTitle} numberOfLines={1}>
-                      {entry.favorite ? '★ ' : ''}{routeLabel(entry)}
+                      {entry.favorite ? '★ ' : ''}
+                      {routeLabel(entry)}
                     </Text>
                     <Text style={styles.historySub} numberOfLines={1}>
-                      {entry.destination}{entry.waypoints.length ? ` → ${entry.waypoints.join(' → ')}` : ''}
+                      {entry.destination}
+                      {entry.waypoints.length ? ` → ${entry.waypoints.join(' → ')}` : ''}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -783,97 +684,7 @@ export default function TrackerScreen() {
         ) : null}
       </Card>
 
-      {isAndroid ? (
-        <Card title="Permissões">
-          {loadingPerms ? <Text style={styles.muted}>verificando...</Text> : null}
-
-          {steps.map((step) => (
-            <View key={step.key} style={styles.step}>
-              <Text
-                style={[styles.stepLabel, step.granted ? styles.ok : styles.nok]}
-              >
-                {step.granted ? 'OK  ' : 'FALTA'} {step.label}
-              </Text>
-              {!step.granted ? (
-                <Text style={styles.muted}>{step.explanation}</Text>
-              ) : null}
-              {!step.granted && step.key === 'foreground' ? (
-                <View style={styles.stepActions}>
-                  <Button
-                    label="Conceder"
-                    compact
-                    onPress={async () => {
-                      await requestForeground();
-                      await reloadPerms();
-                    }}
-                    accessibilityLabel={`Conceder permissão: ${step.label}`}
-                  />
-                </View>
-              ) : null}
-              {!step.granted && step.key === 'background' ? (
-                <View style={styles.stepActions}>
-                  <Button
-                    label="Permitir sempre"
-                    compact
-                    onPress={async () => {
-                      await requestBackground();
-                      await reloadPerms();
-                    }}
-                    accessibilityLabel={`Permitir sempre: ${step.label}`}
-                  />
-                </View>
-              ) : null}
-              {!step.granted && step.key === 'services' ? (
-                <View style={styles.stepActions}>
-                  <Button
-                    label="Abrir GPS"
-                    compact
-                    onPress={openLocationSettings}
-                    accessibilityLabel="Abrir configurações de localização"
-                  />
-                </View>
-              ) : null}
-              {!step.granted && step.key === 'notifications' ? (
-                <View style={styles.stepActions}>
-                  <Button
-                    label="Permitir"
-                    compact
-                    onPress={async () => {
-                      await requestNotifications();
-                      // O dialog do Android resolve depois; damos um instante e
-                      // relemos o estado real em vez de assumir sucesso.
-                      setTimeout(() => void reloadPerms(), 800);
-                    }}
-                    accessibilityLabel={`Permitir notificações: ${step.label}`}
-                  />
-                </View>
-              ) : null}
-              {step.key === 'battery' ? (
-                <View style={styles.stepActions}>
-                  <Button
-                    label="Isentar o app"
-                    compact
-                    onPress={openBatteryOptimizationSettings}
-                    accessibilityLabel="Abrir configurações de isentar app da otimização de bateria"
-                  />
-                </View>
-              ) : null}
-            </View>
-          ))}
-
-          {missing.length === 0 ? (
-            <Text style={styles.ok}>Todas as permissões liberadas.</Text>
-          ) : null}
-
-          <Button
-            label="Bateria: isentar o app (essencial no Samsung/Xiaomi)"
-            variant="ghost"
-            onPress={openBatteryOptimizationSettings}
-          />
-        </Card>
-      ) : null}
-
-      <Button label="Atualizar estado" variant="ghost" onPress={refresh} />
+      <Trips />
 
       <Sheet visible={vehicleSheet} title="Trocar veículo" onClose={() => setVehicleSheet(false)}>
         <Text style={styles.textBody}>
@@ -893,7 +704,10 @@ export default function TrackerScreen() {
               accessibilityLabel={`Usar ${v.name}`}
               disabled={status.isRunning && !selected}
             >
-              <Text style={styles.vehicleSelectName}>{selected ? '● ' : '○ '}{v.name}</Text>
+              <Text style={styles.vehicleSelectName}>
+                {selected ? '● ' : '○ '}
+                {v.name}
+              </Text>
               <Text style={styles.muted}>
                 {String(v.type)} • {v.tankCapacityLiters} L • {v.initialKmPerLiter} km/L
               </Text>
@@ -901,7 +715,7 @@ export default function TrackerScreen() {
           );
         })}
         {vehicles.length === 0 ? (
-          <Text style={styles.muted}>Nenhum veículo cadastrado. Crie um em Calibrar.</Text>
+          <Text style={styles.muted}>Nenhum veículo cadastrado. Crie um na aba Veículos.</Text>
         ) : null}
         {status.isRunning ? (
           <Text style={styles.warnHint}>Pare o rastreamento antes de trocar de veículo.</Text>
@@ -911,67 +725,14 @@ export default function TrackerScreen() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { gap: spacing.md },
-  card: {
-    backgroundColor: color.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  state: { fontSize: 13, fontWeight: '800', letterSpacing: 1.5, marginBottom: spacing.xs },
-  stateOn: { color: color.good },
-  stateOff: { color: color.textMuted },
-  liveRow: { flexDirection: 'row', gap: spacing.lg },
-  metric: { flex: 1, gap: 2 },
-  metricLabel: { color: color.textMuted, fontSize: 12 },
-  metricValue: { color: color.text, fontSize: 28, fontWeight: '800' },
-  speedRow: {
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
-    alignItems: 'flex-start',
-  },
-  speedLabel: { color: color.textMuted, fontSize: 12 },
-  speedValue: { color: color.text, fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  speedHint: { color: color.textFaint, fontSize: 11 },
-  meta: { color: color.textBody, fontSize: 13 },
   muted: { color: color.textMuted, fontSize: 12 },
   textBody: { color: color.textBody, fontSize: 13, lineHeight: 18 },
-  errorCard: { backgroundColor: color.surfaceBad, borderWidth: 1, borderColor: color.bad },
-  errorText: { color: color.bad, fontSize: 13 },
-  signalWarn: {
-    backgroundColor: color.surfaceWarn,
-    borderWidth: 1,
-    borderColor: color.warn,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 2,
-  },
-  signalWarnTitle: { color: color.warn, fontSize: 13, fontWeight: '700' },
-  signalWarnText: { color: color.textBody, fontSize: 12 },
-  recordWrap: { alignItems: 'center', gap: spacing.md },
-  record: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 4,
-  },
-  recordOff: { backgroundColor: color.surface, borderColor: color.recordIdle },
-  recordOn: { backgroundColor: color.recordActive, borderColor: color.bad },
-  recordCaption: { color: color.textMuted, fontSize: 13, textAlign: 'center' },
+  hint: { color: color.textMuted, fontSize: 11, lineHeight: 16 },
+  activeDrive: { color: color.good, fontSize: 12, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  flexButton: { flexGrow: 1, flexBasis: 140 },
   appPicker: { gap: spacing.sm },
   appOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   appOption: {
@@ -990,9 +751,13 @@ const styles = StyleSheet.create({
   appOptionTextSelected: { color: color.text },
   checklist: { gap: 4, marginTop: spacing.xs },
   checkItem: { fontSize: 12, fontWeight: '600' },
-  activeDrive: { color: color.good, fontSize: 12, fontWeight: '700' },
   waypointsWrap: { gap: spacing.sm },
-  waypointsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  waypointsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
   waypointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   waypointInput: { flex: 1 },
   waypointAction: {
@@ -1007,7 +772,13 @@ const styles = StyleSheet.create({
   },
   waypointActionText: { color: color.textBody, fontSize: 16, fontWeight: '700' },
   warnHint: { color: color.warn, fontSize: 12 },
-  historyWrap: { gap: spacing.sm, marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  historyWrap: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
   historyItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   historyMain: { flex: 1, gap: 2, paddingVertical: spacing.xs },
   historyTitle: { color: color.text, fontSize: 13, fontWeight: '600' },
@@ -1046,9 +817,6 @@ const styles = StyleSheet.create({
   },
   vehicleSelectActive: { borderColor: color.accent },
   vehicleSelectName: { color: color.text, fontSize: 15, fontWeight: '700' },
-  step: { gap: spacing.xs, paddingVertical: spacing.sm },
-  stepLabel: { fontSize: 13, fontWeight: '600' },
   ok: { color: color.good },
   nok: { color: color.warn },
-  stepActions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

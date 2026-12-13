@@ -38,6 +38,8 @@ export const color = {
 
   /** Acao principal. */
   accent: '#2563eb',
+  /** Fundo de chip selecionado. */
+  accentSoft: '#1e2f4a',
   /** Link ou detalhe informativo. */
   info: '#93c5fd',
 

@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { color, spacing } from '../theme';
+import { SidebarButton } from './Sidebar';
 
 /**
  * Container de rolagem das telas.
@@ -69,6 +70,7 @@ export function ScreenScroll({
             <Text style={styles.title}>{title}</Text>
             {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           </View>
+          <SidebarButton />
         </View>
       ) : null}
       {children}

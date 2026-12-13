@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Alert, View, StyleSheet, Text } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+
+import { color, spacing } from '../theme';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
 
 export default function BackupScreen() {
   const [state, setState] = useState<'idle' | 'exporting' | 'importing'>('idle');
-  const [error, setError] = useState<string | null>(null);
+  const [error] = useState<string | null>(null);
 
   const doExport = () => {
     setState('exporting');
@@ -63,35 +67,46 @@ export default function BackupScreen() {
     );
   };
 
-  if (state === 'idle') {
+  if (state === 'exporting') {
     return (
-      <View style={styles.wrap}>
-        <Text style={styles.textBody}>Backup e Restauração</Text>
-        <View style={styles.actions}>
-          <Text onPress={doExport}>Exportar</Text>
-          <Text onPress={doImport}>Importar</Text>
-          <Text onPress={doReset} style={styles.link}>Resetar tudo</Text>
-        </View>
-        {error && <Text style={styles.error}>{error}</Text>}
-      </View>
+      <Card title="Backup">
+        <Text style={styles.text}>Exportando...</Text>
+      </Card>
     );
   }
 
-  if (state === 'exporting') {
-    return <View style={styles.wrap}><Text>Exportando...</Text></View>;
-  }
-
   if (state === 'importing') {
-    return <View style={styles.wrap}><Text>Importando...</Text></View>;
+    return (
+      <Card title="Backup">
+        <Text style={styles.text}>Importando...</Text>
+      </Card>
+    );
   }
 
-  return null;
+  return (
+    <View style={styles.wrap}>
+      <Card title="Exportar e importar">
+        <Text style={styles.text}>
+          Leve os veículos, abastecimentos, correções e distâncias manuais para outro aparelho,
+          ou guarde uma cópia antes de mexer nos dados.
+        </Text>
+        <Button label="Exportar dados do app" onPress={doExport} />
+        <Button label="Importar dados para o app" variant="ghost" onPress={doImport} />
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </Card>
+
+      <Card title="Zona de perigo">
+        <Text style={styles.text}>
+          O reset apaga todos os registros e volta o app ao estado inicial. Não dá para desfazer.
+        </Text>
+        <Button label="Resetar tudo" variant="danger" onPress={doReset} />
+      </Card>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12, padding: 12 },
-  textBody: { color: '#8b93a1', fontSize: 12 },
-  actions: { gap: 12, marginTop: 12 },
-  link: { color: '#1e88e5', cursor: 'pointer' },
-  error: { color: '#e02a55', marginTop: 12 },
+  wrap: { gap: spacing.md },
+  text: { color: color.textMuted, fontSize: 12, lineHeight: 17 },
+  error: { color: color.bad, fontSize: 12 },
 });

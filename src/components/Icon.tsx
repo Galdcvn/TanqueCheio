@@ -22,6 +22,9 @@ export type IconName =
   | 'tune'
   | 'route'
   | 'list'
+  | 'fuel'
+  | 'car'
+  | 'menu'
   | 'play'
   | 'stop'
   | 'close'
@@ -98,6 +101,28 @@ const shapes: Record<IconName, { solid?: boolean; draw: Draw }> = {
         <Circle cx={4.5} cy={18} r={1.4} fill={color} stroke="none" />
       </>
     ),
+  },
+  fuel: {
+    draw: () => (
+      <>
+        <Path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" />
+        <Path d="M4 11h10" />
+        <Path d="M14 8h2a2 2 0 0 1 2 2v7a1.6 1.6 0 0 0 3.2 0V9.5L18.5 7" />
+      </>
+    ),
+  },
+  car: {
+    draw: (color) => (
+      <>
+        <Path d="M4.5 16 6.2 9.4A2 2 0 0 1 8.1 8h7.8a2 2 0 0 1 1.9 1.4L19.5 16" />
+        <Path d="M3.5 16h17v3.2a.8.8 0 0 1-.8.8h-1.4a.8.8 0 0 1-.8-.8V18H8.5v1.2a.8.8 0 0 1-.8.8H6.3a.8.8 0 0 1-.8-.8V16" />
+        <Circle cx={7.5} cy={18.6} r={0.7} fill={color} stroke="none" />
+        <Circle cx={16.5} cy={18.6} r={0.7} fill={color} stroke="none" />
+      </>
+    ),
+  },
+  menu: {
+    draw: () => <Path d="M4 7h16M4 12h16M4 17h16" />,
   },
   play: {
     solid: true,

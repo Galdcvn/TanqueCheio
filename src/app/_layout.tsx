@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FuelProvider, useFuel } from '../fuel/FuelContext';
+import { SidebarProvider } from '../components/Sidebar';
 import { Toast } from '../components/ui/Toast';
 import Onboarding from '../screens/Onboarding';
 import { TrackingKeepAwake } from '../tracking/TrackingKeepAwake';
@@ -28,18 +29,20 @@ function RootContent() {
   const { loading, onboardingCompleted } = useFuel();
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="light" />
-      <TrackingKeepAwake />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: color.bg },
-        }}
-      />
-      {!loading && !onboardingCompleted ? <Onboarding /> : null}
-      <Toast />
-    </View>
+    <SidebarProvider>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <TrackingKeepAwake />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: color.bg },
+          }}
+        />
+        {!loading && !onboardingCompleted ? <Onboarding /> : null}
+        <Toast />
+      </View>
+    </SidebarProvider>
   );
 }
 

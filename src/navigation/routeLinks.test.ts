@@ -25,6 +25,15 @@ describe('routeLinks', () => {
     );
   });
 
+  it('inclui a partida no Google Maps quando informada', () => {
+    expect(buildGoogleMapsRoute({ destination: 'Destino', origin: 'Rua A, 10' })).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=Destino&travelmode=driving&origin=Rua%20A%2C%2010'
+    );
+    expect(buildGoogleMapsRoute({ destination: 'Destino', origin: '   ' })).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=Destino&travelmode=driving'
+    );
+  });
+
   it('ignora paradas vazias no Google Maps', () => {
     expect(buildGoogleMapsRoute({ destination: 'Destino', waypoints: ['  ', 'Parada 1', ''] })).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=Destino&travelmode=driving&waypoints=Parada%201'

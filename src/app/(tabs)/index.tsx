@@ -1,5 +1,3 @@
-import { useCallback, useState } from 'react';
-
 import { ScreenScroll } from '../../components/ScreenScroll';
 import { useFuel } from '../../fuel/FuelContext';
 import Dashboard from '../../screens/Dashboard';
@@ -9,7 +7,7 @@ export default function PainelRoute() {
 
   return (
     <ScreenScroll
-      title="TanqueCheio"
+      title="Tanque cheio"
       subtitle="Rastreador de distância e combustível do seu veículo"
       onRefresh={reload}
     >

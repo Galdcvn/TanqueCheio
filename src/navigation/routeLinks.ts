@@ -4,6 +4,8 @@ export type RouteDestination = {
   destination: string;
   /** Paradas intermediárias (ordem preservada). */
   waypoints?: string[];
+  /** Partida opcional. Vazio/ausente = localização atual do aparelho. */
+  origin?: string;
 };
 
 const enc = (value: string): string => encodeURIComponent(value.trim());
@@ -13,9 +15,10 @@ function cleanStops(waypoints: string[] | undefined): string[] {
   return waypoints.map((w) => w.trim()).filter((w) => w.length > 0);
 }
 
-export function buildGoogleMapsRoute({ destination, waypoints }: RouteDestination): string {
+export function buildGoogleMapsRoute({ destination, waypoints, origin }: RouteDestination): string {
   const stops = cleanStops(waypoints);
-  const base = `https://www.google.com/maps/dir/?api=1&destination=${enc(destination)}&travelmode=driving`;
+  const from = origin?.trim() ? `&origin=${enc(origin)}` : '';
+  const base = `https://www.google.com/maps/dir/?api=1&destination=${enc(destination)}&travelmode=driving${from}`;
   if (stops.length === 0) return base;
   // Google Maps aceita waypoints separados por "|"
   const wp = stops.map(enc).join('%7C');
